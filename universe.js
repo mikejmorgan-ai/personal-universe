@@ -208,21 +208,52 @@ const U = (() => {
   const fromLd = l => { const d = stops().map(Math.log); if (l <= d[0]) return 0; for (let i = 0; i < 5; i++) if (l <= d[i + 1]) return (i + (l - d[i]) / (d[i + 1] - d[i])) / 5; return 1; };
   const yearsAt = s => { const x = clamp(s, 0, 1) * 5, i = Math.min(4, x | 0); return Math.pow(10, mix(logY[i], logY[i + 1], x - i)); };
   const lim = () => [Math.log(2), Math.log(44000)];
-  const setLd = l => { const [a, b] = lim(); G.ld = clamp(l, a, b); if (focus && G.ld > Math.log(focus.g != null ? home * 1.05 : 190)) { focus = null; api.onblur?.(); } };
+  const setLd = l => { orbit = false; const [a, b] = lim(); G.ld = clamp(l, a, b); if (focus && G.ld > Math.log(focus.g != null ? home * 1.05 : 190)) { focus = null; api.onblur?.(); } };
   const base = new V3();
   function aim() { // point the camera should look at
     if (!focus) return base.set(0, 0, 0);
     if (focus.id) return base.copy(stars.get(focus.id).pos);
     base.set(0, 0, 0); const g = groups[focus.g]; for (const id of g.ids) base.add(stars.get(id).pos); return base.multiplyScalar(1 / g.ids.length);
   }
-  function fly(speed = 1.5) { ease = speed; S.pan.set(0, 0, 0); idle = 0; }
+  const settle = () => { S.tgt.add(S.pan); S.pan.set(0, 0, 0); }; // hand the view over without a jump
+  function fly(speed = 1.5) { if (flight) { flight = null; api.onland?.(); } orbit = false; ease = speed; settle(); idle = 0; }
+
+  // ---- the flyby: far out, then star by star from the oldest to now, then a slow orbit
+  let flight = null, orbit = false, halo = 0;
+  const drift = x => x * x * x * (x * (x * 6 - 15) + 10); // eases in and out, with no jolt at either end
+  function leg() { // the start of the next stretch
+    const f = flight, to = f.stops[f.i], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); settle();
+    f.x = 0; f.from = { ld: S.ld, pitch: S.pitch, yaw: S.yaw, tgt: S.tgt.clone() }; f.shown = false; f.turn = 0; f.arc = 0; f.lift = to.pitch;
+    if (to.id) { // come in from outside the star, so now glows somewhere beyond it
+      const p = stars.get(to.id).pos, w = wrap(Math.atan2(p.x, p.z) - S.yaw); f.turn = clamp(w * .6, -.95, .95);
+      const near = Math.exp(Math.min(S.ld, to.ld)); f.arc = f.i > 1 ? Math.log(1 + p.distanceTo(S.tgt) / (near * 2.4)) : 0;
+    }
+  }
+  function land(stay) { // end the flyby; stay keeps the camera exactly where it is
+    if (!flight) return; flight = null; focus = null;
+    G.yaw = S.yaw; G.pitch = S.pitch; G.ld = S.ld; vel = [0, 0]; if (stay) { S.pan.add(S.tgt); S.tgt.set(0, 0, 0); }
+    api.onland?.();
+  }
+  function soar(dt) {
+    const f = flight, to = f.stops[f.i]; if (to.id && !stars.has(to.id)) return land(true);
+    f.x += dt; const x = calm ? 1 : clamp(f.x / to.go, 0, 1), e = drift(x), a = f.from;
+    if (!calm) { a.yaw += dt * .035; }
+    S.yaw = a.yaw + f.turn * e; S.pitch = mix(a.pitch, f.lift, e); S.ld = mix(a.ld, to.ld, e) + f.arc * Math.pow(Math.sin(Math.PI * x), 2);
+    base.set(0, 0, 0); if (to.id) base.copy(stars.get(to.id).pos); S.tgt.lerpVectors(a.tgt, base, drift(Math.min(1, x * (f.i === 1 ? 1.7 : 1.25))));
+    if (!f.shown && x > .7) { f.shown = true; focus = to.id ? { id: to.id } : null; f.at = to; }
+    G.yaw = S.yaw; G.pitch = S.pitch; G.ld = S.ld; idle = 0;
+    if (f.x > (calm ? 0 : to.go) + to.stay) { if (++f.i < f.stops.length) leg(); else { land(); orbit = true; } }
+  }
   function shape(d) { const g = groups[d]; const c = new V3(); g.ids.forEach(i => c.add(stars.get(i).pos)); c.multiplyScalar(1 / g.ids.length); return Math.max(...g.ids.map(i => stars.get(i).pos.distanceTo(c)), 14); }
 
   function step(dt, t) {
     clock += dt; idle += dt; beat += ((beating ? 1 : 0) - beat) * Math.min(1, dt * .7); uT.value = t ?? clock;
     if (T != null) for (const o of stars.values()) place(o);
+    halo += ((flight?.shown && focus ? 1 : 0) - halo) * Math.min(1, dt * 1.6);
+    if (flight && !override) { soar(dt); off[0] += (offG[0] - off[0]) * Math.min(1, dt * 5); off[1] += (offG[1] - off[1]) * Math.min(1, dt * 5); return; }
+    if (orbit && !override && !calm) G.yaw += dt * .06;
     const k = calm ? 1 : 1 - Math.exp(-dt * ease);
-    if (!override && !calm && set.motion !== false && idle > 2.5 && !focus?.id) G.yaw += dt * .018;
+    if (!override && !calm && set.motion !== false && idle > 2.5 && !focus?.id && !orbit) G.yaw += dt * .018;
     if (!override && !calm && set.motion !== false && focus?.id) G.yaw += dt * .03;
     S.yaw += (G.yaw - S.yaw) * k; S.pitch += (G.pitch - S.pitch) * k; S.ld += (G.ld - S.ld) * k;
     S.tgt.lerp(aim(), k);
@@ -261,7 +292,7 @@ const U = (() => {
     for (const o of stars.values()) {
       const dist = o.pos.distanceTo(cam.position), me = focus?.id === o.m.id; o.dist = dist;
       const dim = ag != null && o.g.i !== ag ? .35 : 1;
-      o.star.position.copy(o.pos); o.star.u.uS.value = Math.max(8.5, Math.min(dist * px * 44, 60)) * (.75 + .25 * glow) * (.3 + .7 * o.life) * (1 + o.flash * 1.3) * o.kin;
+      o.star.position.copy(o.pos); o.star.u.uS.value = Math.max(8.5, Math.min(dist * px * 44, 60)) * (.75 + .25 * glow) * (.3 + .7 * o.life) * (1 + o.flash * 1.3) * o.kin * (me ? 1 + halo * (.28 + .1 * Math.sin(uT.value * 1.8)) : 1);
       o.star.u.uA.value = o.life * (1 - wide) * dim * (.72 + .33 * glow) * (1 + o.flash); o.star.u.uNear.value = 1 - smooth(25, 120, dist); o.star.visible = o.star.u.uA.value > .003;
       const near = (1 - smooth(45, 130, dist)) * o.life;
       for (const m of o.motes) {
@@ -335,7 +366,7 @@ const U = (() => {
   // ---- hands
   const ptr = new Map(); let moved = 0, pinch = 0, mid = null, vel = [0, 0];
   const drag = (dx, dy, pan) => {
-    idle = 0; ease = 9;
+    orbit = false; idle = 0; ease = 9;
     if (pan) { const s = Math.exp(S.ld) * 2 * Math.tan(cam.fov * Math.PI / 360) / view.h, e = cam.matrixWorld.elements; S.pan.x -= (e[0] * dx - e[4] * dy) * s; S.pan.y -= (e[1] * dx - e[5] * dy) * s; S.pan.z -= (e[2] * dx - e[6] * dy) * s; S.pan.clampLength(0, Math.exp(S.ld) * 1.2); }
     else { G.yaw -= dx * .0052; G.pitch = clamp(G.pitch + dy * .0045, -1.45, 1.45); }
   };
@@ -370,7 +401,14 @@ const U = (() => {
     now(sp) { focus = null; G.ld = Math.log(view.w < view.h ? 7 : 4.6); G.pitch = .85; fly(sp ?? 1.2); },
     focus(id, sp) { focus = { id }; G.ld = Math.log(innerWidth < 641 ? 40 : 34); G.pitch = clamp(G.pitch, .12, .42); G.yaw = S.yaw + .5; fly(sp ?? 1.7); },
     focusGroup(i, sp) { focus = { g: i }; const a = view.w / view.h; G.ld = Math.log(shape(i) * 2.9 * (a < 1 ? 1.5 : 1)); G.pitch = .95; fly(sp ?? 1.6); },
-    setScale(s, sp) { if (focus && s > .3) { focus = null; api.onblur?.(); } ease = sp ?? 8; idle = 0; S.pan.multiplyScalar(.9); setLd(toLd(s)); if (sp) S.pan.set(0, 0, 0); },
+    setScale(s, sp) { if (focus && s > .3) { focus = null; api.onblur?.(); } land(true); ease = sp ?? 8; idle = 0; S.pan.multiplyScalar(.9); setLd(toLd(s)); if (sp) settle(); },
+    flyby(ids) { // ids from oldest to newest
+      const tall = view.w < view.h; land(true); focus = null; orbit = false; settle();
+      flight = { i: 0, at: null, stops: [{ far: true, ld: Math.log(Math.min(home * 4.6, 30000)), pitch: .62, go: 4.5, stay: 1.8 },
+        ...ids.map((id, i) => ({ id, ld: Math.log(tall ? 66 : 52), pitch: i % 2 ? .2 : .36, go: i ? 3.4 : 5.5, stay: 1.8 })), { now: true, ld: Math.log(tall ? 11 : 7.5), pitch: .7, go: 5, stay: .6 }] };
+      leg();
+    },
+    land, get pose() { return [S.yaw, S.pitch, S.ld, S.tgt.x + S.pan.x, S.tgt.y + S.pan.y, S.tgt.z + S.pan.z]; }, get flight() { return flight && (flight.at || {}); },
     get scale() { return fromLd(S.ld); }, yearsAt, get goal() { return fromLd(G.ld); },
     get time() { return T; }, set time(v) { T = v == null || v >= nowYear() - .02 ? null : v; for (const o of stars.values()) place(o); },
     get first() { return minY; }, get groups() { return groups; }, get focused() { return focus; }, groupOf: id => stars.get(id)?.g, colorOf: m => 'rgb(' + tint(m).map(x => Math.round(x * 255)).join() + ')', get mood() { return mood; },

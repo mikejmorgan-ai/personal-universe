@@ -530,6 +530,19 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   const playIcon = on => { $('playIcon').setAttribute('d', on ? 'M7.5 5.5h2.6v13H7.5zM14 5.5h2.6v13H14z' : 'M8 5.5v13l11-6.5z'); $('play').setAttribute('aria-label', on ? 'Pause' : 'Replay this life from the beginning'); };
   function stopPlay() { if (playing) { playing = null; playIcon(false); } }
   $('play').onclick = () => { if (playing) return stopPlay(); if (!memories().length) return; if (open) close(true); const [a, b] = span0(); if (U.time == null) { U.time = a; } lit = new Set(memories().filter(m => yearOf(m) < U.time).map(m => m.id)); playing = { a, b, line: '' }; playIcon(true); U.overview(.5); };
+  // ---- flyby: a slow drift from the far view to now. Any touch, scroll or key hands the camera back.
+  const flyUi = on => { $('flyText').textContent = on ? 'Stop' : 'Flyby'; $('bFly').classList.toggle('on', on); $('bFly').setAttribute('aria-label', on ? 'Stop the flyby' : 'Flyby, a slow tour of this universe'); document.body.classList.toggle('flying', on); };
+  function flyby() {
+    if (U.flight) return U.land(true);
+    if (!U.ok || !memories().length) return toast('Add a memory first, then you can fly through it.');
+    if (step >= 0) endTour(); if (!$('intro').hidden) leaveIntro(true); if (open) close(true); shutTones(); stopPlay(); U.time = null;
+    const l = sorted(), n = 12, ids = (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])).map(m => m.id); // a long life is sampled evenly, first and last included
+    U.flyby(ids); flyUi(true);
+  }
+  $('bFly').onclick = flyby; if (U.ok) U.onland = () => flyUi(false); flyUi(false);
+  let spare = false; // the press that ends a flyby does nothing else in the sky
+  const handBack = e => { if (e.type === 'pointerdown') spare = false; if (!U.flight || e.type !== 'wheel' && !/^(Escape|Arrow)/.test(e.key) && e.target.closest?.('#bFly') || /^(Tab|Shift|Control|Alt|Meta)$/.test(e.key)) return; U.land(true); if (e.type === 'pointerdown') spare = e.target === $('sky'); };
+  for (const t of ['pointerdown', 'wheel', 'keydown']) addEventListener(t, handBack, { capture: true, passive: true });
   let lastRead = '', held = false; $('scale').onpointerdown = () => held = true; addEventListener('pointerup', () => held = false); addEventListener('pointercancel', () => held = false);
   if (U.ok) U.onframe = dt => {
     if (playing) {
@@ -542,7 +555,9 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     $('time').value = T == null ? 1000 : Math.round((T - a) / (b - a) * 1000);
     const yr = T == null ? 'Now' : String(Math.floor(T)), f = U.focused;
     let big, line;
-    if (playing) { big = playing.line || 'The beginning'; line = yr; } else if (f?.id) { const m = find(f.id); big = m?.t; line = m && agoOf(m) + ' from the center'; } else if (f) { big = U.groups[f.g]?.name; line = 'A constellation'; }
+    const at = U.flight;
+    if (at) { const m = at.id && find(at.id); big = m ? m.t : at.now ? 'Now' : 'Your whole galaxy'; line = m ? `${dateOf(m)}, ${agoOf(m)} ago` : at.now ? 'Everything led here.' : 'Scroll or pinch to come back out here any time.'; }
+    else if (playing) { big = playing.line || 'The beginning'; line = yr; } else if (f?.id) { const m = find(f.id); big = m?.t; line = m && agoOf(m) + ' from the center'; } else if (f) { big = U.groups[f.g]?.name; line = 'A constellation'; }
     else { big = s > .97 ? '13.8 billion years' : span(U.yearsAt(s)); line = LINES.find(l => s <= l[0])[1]; }
     const key = big + line + yr + Math.round(s * 5); if (key !== lastRead) { lastRead = key; $('rScale').textContent = big; $('rLine').textContent = line; $('year').textContent = yr; [...$('stops').children].forEach((x, i) => { x.className = !f && Math.round(s * 5) === i ? 'on' : ''; }); $('scale').setAttribute('aria-valuetext', big); $('time').setAttribute('aria-valuetext', yr); }
   };
@@ -572,7 +587,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   tool('bList', 'list', listPanel); tool('bRemix', 'remix', () => remix()); tool('bShare', 'share', () => studio(U.ok ? U.focused?.g : null)); tool('bAdd', 'add', () => add());
   for (const b of document.querySelectorAll('.tool')) { const n = b.querySelector('span').textContent; b.setAttribute('aria-label', n); b.title = n; }
   if (U.ok) {
-    U.onpick = r => { if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); r.id ? card(r.id) : group(r.g); };
+    U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); r.id ? card(r.id) : group(r.g); };
     U.onblur = () => { if (open === 'card' || open === 'group') close(true); };
     U.ontouch = () => { if (playing) return; };
   }
