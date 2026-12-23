@@ -14,7 +14,9 @@ Open the address it prints. Run this way, everything works except the parts Clau
 
 Inside a Claude artifact the page also uses the `sample`, `db`, `user`, `downloads`, `dictation` and `tts` capabilities.
 
-Invitations and star links point at the address in `LINK`, near the guide section of `app.js`. Change it if you host your own copy.
+A hosted copy, such as one on GitHub Pages, points its invitations and star links at its own address (`location.origin + location.pathname`), so there is nothing to change. To force one address, set `SITE_URL` at the top of `app.js`. Inside Claude the links open the artifact.
+
+Outside Claude there is no guide to talk to and nothing syncs. Memories are added with the form and stay in that browser under the `personal-universe-1` key, and everything else works, including backup files.
 
 ## Talking out loud
 
@@ -22,11 +24,37 @@ One press on the microphone starts a chat that runs by itself: it listens, sends
 
 Claude artifacts only open the microphone from a press, and block the Claude voice while it is open. So the microphone stays open for the whole chat, everything heard while the guide speaks is thrown away, and the reply uses a voice on the person's own device. The timings sit together above `heard` in `app.js`.
 
+## Finding the way back
+
+No browser lets a page bookmark itself. "Bookmark this universe" in the Memories panel shows the shortcut or the home screen steps for the device in hand and copies the address. The same tip appears once, inside a panel, after a first memory is saved, and `set.marked` keeps it from returning.
+
+## The galaxy at the center
+
+Zoomed out to the cosmos, a life is one galaxy, drawn from its memories in `fingerprint` and `grow` in `universe.js`:
+
+- **Size and fullness** follow the number of memories: a soft core up to five, forming arms up to fifteen, a full spiral beyond that. Replaying a life grows it too.
+- **Color** follows what the memories are about: gold and rose for love and family, sapphire and cyan for milestones and origins, violet and amber when they balance. Picking a mood in Remix takes over, and "From my memories" hands it back.
+- **Shape** follows how the memories connect. Shared people and constellations wind the arms tighter.
+
+Each person a star was sent to or came from has a small galaxy nearby. The page knows only the first name someone typed and the star the two share, and both stay with that person's own saved data.
+
 ## Sharing
 
 Pictures, loops, messages and star links all pass one question first: hide all labels, redact sensitive info, or share as is. Redacting swaps titles for general themes and removes names, places and exact dates. The link in a message opens a new universe and never holds anyone's memories. The two things that skip the question are the fixed one-line invitation, which holds nothing personal, and the private backup file in Remix.
 
 The system share menu only appears where the browser allows it. Claude artifacts do not, so there people save the picture first. TikTok has no way to receive a video from a web page, so that button saves a vertical loop and links to TikTok's upload page.
+
+## Feedback & Bug Reports (For Forks)
+
+The official version of **Personal Universe** uses [bugloop.ai](https://bugloop.ai) for opt-in feedback and bug reporting. No personal memories, names, or photos are ever attached automatically.
+
+If you fork or self-host your own copy of this project, please **update or remove the feedback endpoint** so bug reports from your deployment don't route to the original project inbox:
+
+1. Open the main config section at the top of `app.js`.
+2. Locate the `FEEDBACK_URL` constant.
+3. Replace it with your own bugloop.ai project key or feedback link, or set it to `null` / `""` to hide the **bug icon** completely.
+
+A project key opens the report form on the page, and needs your site's address on that project's list of allowed origins. A link opens in a new tab, and is the choice that works inside Claude, where outside scripts cannot load. Browser, screen size and zoom level go with a report only if the person ticks the box.
 
 ## The files
 
@@ -50,7 +78,7 @@ Ideas, fixes and new moods are welcome. Open an issue or a pull request. A few t
 - Nothing leaves the page without the privacy question.
 - Typed memories are saved only when the person confirms them. In a chat out loud, stars are added as the person talks, each with an Undo.
 - Sound and voice stay off until someone asks for them.
-- A star link holds a title, a date and an optional note, and nothing else. Nothing is sent automatically.
+- A star link holds a title, a date, an optional note and an optional first name to sign it, and nothing else. The name of the person it is for never goes in it. Nothing is sent automatically.
 - The zodiac layer stays invisible unless someone says they want it.
 - Keep the `personal-universe-1` storage key and the shape of a saved memory, so nobody loses their stars.
 - Respect reduced motion, and check a phone-sized screen.

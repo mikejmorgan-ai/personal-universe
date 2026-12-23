@@ -84,8 +84,59 @@ const U = (() => {
   }
 
   // ---- your galaxy seen from outside
-  const homeU = { uC: u(new V3(1, 1, 1)), uA: u(0) }, homeG = new THREE.Mesh(quad, add(0, SH.homeV, SH.homeF, homeU, { side: THREE.DoubleSide }));
+  // How it looks comes from the memories: how many (size and fullness), what they are about (color), and how they connect (shape).
+  const WARM = [rgb('#ffd894'), rgb('#ff8d9c'), rgb('#ffc36b')], COOL = [rgb('#d6ecff'), rgb('#4b93ff'), rgb('#63e6ee')], EVEN = [rgb('#ffdca6'), rgb('#a583f2'), rgb('#ffb067')]; // core, arms, bright knots
+  const disc = () => ({ uC: u(new V3()), uC1: u(new V3()), uC2: u(new V3()), uA: u(0), uT, uForm: u(0), uTight: u(0), uRich: u(.1), uK: u(1), uArms: u(2) });
+  const homeU = disc(), homeG = new THREE.Mesh(quad, add(0, SH.homeV, SH.homeF, homeU, { side: THREE.DoubleSide }));
   homeG.rotation.x = -Math.PI / 2; homeG.frustumCulled = false; scene.add(homeG);
+  const grain = mkPoints(SH.grainV, SH.farF, { uT, uPx, uA: u(0), uRich: homeU.uRich });
+  const life = { warm: 0, cool: 0, tight: 0, cols: EVEN, n: 0, px: 60 };
+  const blend = (l, w) => l[0].map((_, i) => l.reduce((t, c, k) => t + c[i] * w[k], 0));
+  function side(m) { // which way one memory pulls the color: what it is about first, then how it feels, then its star type
+    const about = [m.con, ...(m.tags || [])].map(low).join(' ') + ' ' + themesOf(m).map(low).join(' ');
+    const w = /\b(love|family|home|friends?|marriage)\b/.test(about) || /^(love|joy)$/.test(m.feel), c = /\b(milestones?|origins?|growing up|work|learning|journeys?|travel|adventure)\b/.test(about) || /^(courage|wonder)$/.test(m.feel) || !m.feel && /^[OBA]$/.test(m.type || '');
+    return [w ? (c ? .6 : 1) : 0, c ? (w ? .6 : 1) : 0];
+  }
+  function fingerprint() {
+    const l = mems, n = l.length || 1; let w = 0, c = 0; for (const m of l) { const [a, b] = side(m); w += a; c += b; } life.warm = w / n; life.cool = c / n;
+    const by = {}; l.forEach((m, i) => m.who.forEach(p => (by[low(p)] ||= new Set()).add(i))); const met = new Set(); for (const x of Object.values(by)) if (x.size > 1) for (const i of x) met.add(i);
+    const grouped = groups.reduce((t, g) => t + (g.ids.length > 1 ? g.ids.length : 0), 0); life.tight = clamp(.55 * grouped / n + .45 * met.size / n, 0, 1);
+    const d = (w - c) / n, W = smooth(.08, .55, d), C = smooth(.08, .55, -d), k = [W, C, 1 - W - C];
+    life.cols = set.hue === 'mood' ? [rgb(mood.neb[2]), rgb(mood.accent).map((x, i) => mix(x, rgb(mood.neb[0])[i], .35)), rgb(mood.feel[2])] : [0, 1, 2].map(i => blend([WARM[i], COOL[i], EVEN[i]], k));
+    const h = hash(l.map(m => m.id).sort()[0] || 'home') + (set.seed || 7); homeU.uK.value = h % 97 + .37; homeU.uArms.value = groups.filter(g => g.ids.length > 1).length > 3 ? 4 : 2;
+    const r = rng(h >>> 0), pos = [], s = [], col = [], A = homeU.uArms.value, wind = mix(1.5, 2.7, life.tight), dens = set.density ?? 1;
+    for (let i = 0, N = 1900 * dens; i < N; i++) { // each grain waits for its turn: aS.w is how full the galaxy must be to show it
+      const p = Math.pow(r(), .75) * .92, loose = gauss(r) * mix(1.7, .34, life.tight), a = -((r() * A | 0) * 6.2832 / A - wind * Math.log(p + .05) + loose), b = Math.pow(r(), 6), e = life.cols[p < .22 ? 0 : r() < .75 ? 1 : 2];
+      pos.push(Math.cos(a) * p, gauss(r) * .025, Math.sin(a) * p); s.push(1 + b * 2.6, .3 + r(), r() * 6.28, r()); const v = .22 + .6 * b; col.push(...e.map(x => mix(x, 1, .3) * v));
+    }
+    fill(grain, pos, s, col); grow(true);
+  }
+  function grow(now) { // eases toward what the memories visible at this moment call for, so replaying a life grows the galaxy too
+    let n = 0; for (const o of stars.values()) n += o.life; life.n = n;
+    const rich = n <= 5 ? .06 + .045 * n : n <= 15 ? .285 + .035 * (n - 5) : mix(.72, 1, 1 - Math.exp(-(n - 15) / 18)), form = smooth(4, 15, n) * mix(.3, 1, smooth(.1, .75, life.tight)), k = now && !homeU.uA.value || calm ? 1 : .03;
+    for (const [q, v] of [[homeU.uRich, rich], [homeU.uForm, form], [homeU.uTight, life.tight]]) q.value += (v - q.value) * k;
+    [homeU.uC, homeU.uC1, homeU.uC2].forEach((q, i) => q.value.lerp(P0.set(...life.cols[i]), k));
+  }
+  const P0 = new V3();
+
+  // ---- the universes next door: one for each person a star was sent to or came from. Only a first name and the shared star are known.
+  let mates = [], webs = null; const webU = { uT, uV, uW: u(1.1), uA: u(0) };
+  const SEATS = [.12, 2.95, -.62, 3.75, .8, 2.3, -1.25, 4.35, 1.5, -1.75, .45, 3.35];
+  const HIGH = [.42, -.2, -.16, .4, .1, .16, .32, -.04, .5, .46, -.28, -.32]; // seats on the same side sit at different heights
+  const nameOf = n => n ? `${n}’s Universe` : '';
+  function neighbors(all) {
+    for (const p of mates) { scene.remove(p.mesh); p.mesh.material.dispose(); } const by = new Map();
+    for (const o of all) if (o.m.from || o.m.sent) for (const n of (o.m.from ? [o.m.by] : o.m.to?.length ? o.m.to : [''])) { const k = low(n) || '?' + o.m.id; if (!by.has(k)) by.set(k, { k, name: n || '', os: [] }); by.get(k).os.push(o); }
+    mates = [...by.values()].slice(-SEATS.length); const base = away();
+    mates.forEach((p, i) => {
+      const r = rng(hash(p.k)), U1 = disc(), t = r(), tint = t < .5 ? WARM : COOL, k = [0, 1, 2].map(j => blend([tint[j], EVEN[j]], [.72, .28]).map(x => x * .9));
+      p.i = i; p.a = base + SEATS[i] + (r() - .5) * .16; p.h = HIGH[i] + (r() - .5) * .08; p.far = .92 + r() * .3; p.size = 32 + r() * 18; p.tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler((r() < .5 ? -1 : 1) * (.35 + r() * .75), (r() - .5) * .7, r() * 6.28)); p.pos = new V3(); p.phase = r() * 6.28;
+      U1.uC.value.set(...k[0]); U1.uC1.value.set(...k[1]); U1.uC2.value.set(...k[2]); U1.uForm.value = .35 + r() * .65; U1.uTight.value = r(); U1.uRich.value = .35 + r() * .4; U1.uK.value = r() * 90; U1.uArms.value = r() < .7 ? 2 : 3;
+      p.u = U1; p.mesh = new THREE.Mesh(quad, add(0, SH.homeV, SH.homeF, U1, { side: THREE.DoubleSide })); p.mesh.frustumCulled = false; p.mesh.visible = false; scene.add(p.mesh);
+    });
+    if (webs) { scene.remove(webs); webs.geometry.dispose(); webs.material.dispose(); }
+    webs = ribbons(mates.map((p, i) => ({ k: 1 + i, c: [p.u.uC1.value.x, p.u.uC1.value.y, p.u.uC1.value.z] })), webU);
+  }
 
   // ---- billboards
   const bill = (frag, uni) => { const m = new THREE.Mesh(quad, add(0, SH.billV, frag, { uS: u(1), uC: u(new V3(1, 1, 1)), uA: u(1), ...uni })); m.frustumCulled = false; m.u = m.material.uniforms; return m; };
@@ -125,13 +176,13 @@ const U = (() => {
   // ---- lines
   const lineU = { uT, uV, uW: u(1.5), uA: u(1) };
   let lines = null, links = [];
-  function buildLines() {
-    if (lines) { scene.remove(lines); lines.geometry.dispose(); lines.material.dispose(); }
-    const n = links.length, g = new THREE.BufferGeometry(), K = [], C = [], ix = [];
-    links.forEach((l, i) => { const c = l.c, o = i * 4; for (const [x, y] of [[0, -1], [0, 1], [1, 1], [1, -1]]) { K.push(x, y, l.k); C.push(...c); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); });
-    g.setAttribute('position', attr(new Array(n * 12).fill(0), 3)); g.setAttribute('aA', attr(new Array(n * 12).fill(0), 3)); g.setAttribute('aB', attr(new Array(n * 12).fill(0), 3)); g.setAttribute('aC', attr(C, 3)); g.setAttribute('aK', attr(K, 3)); g.setIndex(ix);
-    lines = new THREE.Mesh(g, add(0, SH.lineV, SH.lineF, lineU, { side: THREE.DoubleSide })); lines.frustumCulled = false; lines.visible = n > 0; scene.add(lines);
+  function ribbons(list, uni) {
+    const n = list.length, g = new THREE.BufferGeometry(), K = [], C = [], ix = [];
+    list.forEach((l, i) => { const o = i * 4; for (const [x, y] of [[0, -1], [0, 1], [1, 1], [1, -1]]) { K.push(x, y, l.k); C.push(...l.c); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); });
+    for (const k of ['position', 'aA', 'aB']) g.setAttribute(k, attr(new Array(n * 12).fill(0), 3)); g.setAttribute('aC', attr(C, 3)); g.setAttribute('aK', attr(K, 3)); g.setIndex(ix);
+    const m = new THREE.Mesh(g, add(0, SH.lineV, SH.lineF, uni, { side: THREE.DoubleSide })); m.frustumCulled = false; m.visible = n > 0; scene.add(m); return m;
   }
+  function buildLines() { if (lines) { scene.remove(lines); lines.geometry.dispose(); lines.material.dispose(); } lines = ribbons(links, lineU); }
 
   // ---- memories to stars
   const births = new Map(); // stars that arrive during a chat open slowly instead of snapping in
@@ -186,16 +237,16 @@ const U = (() => {
       p.core = bill(SH.starF, { uT, uK: u(o.key), uNear: u(0) }); p.haze = bill(SH.cloudF, { map: u(cloudTex), uK: u(o.key * 6) }); p.core.u.uC.value = new V3(...c); p.haze.u.uC.value = new V3(...c); p.core.position.copy(p.pos); p.haze.position.copy(p.pos); scene.add(p.core, p.haze); ports.push(p);
       links.push({ a: o, b: p, k: 1 + links.length, c: c.map(x => x * .8) });
     }
-    buildLines();
+    buildLines(); fingerprint(); neighbors(all);
     // soft clouds along the arms
     clouds.forEach(c => { scene.remove(c); c.material.dispose(); }); clouds = [];
     const r = rng((set.seed || 7) + 3), arms = N >= 2 && N <= 5 ? N : 3;
     for (let i = 0; i < arms; i++) for (let k = 0; k < 4; k++) {
       const p = .2 + k * .27 + r() * .1, c = bill(SH.cloudF, { map: u(cloudTex), uK: u(r() * 6) });
-      c.p = p; c.a = i * 6.2832 / arms + (r() - .5) * .5; c.y = (r() - .5) * .08; c.z = .3 + r() * .22; c.u.uC.value = v3(mood.neb[(i + k) % 3 === 2 ? 2 : (i + k) % 2]); c.g = (i + k) % 3 === 2 ? .16 : .42; clouds.push(c); scene.add(c); c.renderOrder = -5;
+      c.p = p; c.a = i * 6.2832 / arms + (r() - .5) * .5; c.y = (r() - .5) * .08; c.z = .3 + r() * .22; { const nb = (i + k) % 3 === 2 ? 2 : (i + k) % 2, q = rgb(mood.neb[nb]); c.u.uC.value = new V3(...(set.hue === 'mood' ? q : q.map((x, j) => mix(x, life.cols[nb ? 2 : 1][j] * .62, .38)))); } c.g = (i + k) % 3 === 2 ? .16 : .42; clouds.push(c); scene.add(c); c.renderOrder = -5;
     }
     buildField();
-    homeU.uC.value = v3(mood.neb[2]); { const c = rgb(mood.accent), z = set.astro?.on && SIGNS[set.astro.sun]; nowStar.u.uC.value = new V3(...(z ? c.map((x, i) => mix(x, rgb(z[2])[i], .5)) : c)); }
+    { const c = rgb(mood.accent), z = set.astro?.on && SIGNS[set.astro.sun]; nowStar.u.uC.value = new V3(...(z ? c.map((x, i) => mix(x, rgb(z[2])[i], .5)) : c)); }
     if (focus?.id && !stars.has(focus.id)) focus = null;
     if (focus?.g != null) focus = null;
     dome.rotation.y = away() - .75; // the brightest part of the nebula sits behind the opening view
@@ -250,7 +301,7 @@ const U = (() => {
 
   function step(dt, t) {
     clock += dt; idle += dt; beat += ((beating ? 1 : 0) - beat) * Math.min(1, dt * .7); uT.value = t ?? clock;
-    if (T != null) for (const o of stars.values()) place(o);
+    if (T != null) for (const o of stars.values()) place(o); grow();
     halo += ((flight?.shown && focus ? 1 : 0) - halo) * Math.min(1, dt * 1.6);
     if (flight && !override) { soar(dt); off[0] += (offG[0] - off[0]) * Math.min(1, dt * 5); off[1] += (offG[1] - off[1]) * Math.min(1, dt * 5); return; }
     if (orbit && !override && !calm) G.yaw += dt * .06;
@@ -282,7 +333,13 @@ const U = (() => {
     uR.value = maxR * clamp(grown, .05, 1) * 1.02; uRot.value = .9 * Math.log(uR.value / 40); dustGain.value = (1 - wide) * 1.35; dust.visible = wide < 1;
     cosGain.value = mix(.3, 1.35, wide);
     const px = 2 * Math.tan(cam.fov * Math.PI / 360) / h; // world units per css pixel at distance 1
-    homeU.uA.value = wide; homeG.visible = wide > 0; homeG.scale.setScalar(Math.max(maxR * 1.5, R * px * 40));
+    const room = clamp(Math.min(w, h * 1.1) / 760, .62, 1), hp = life.px = (56 + 104 * homeU.uRich.value) * room; homeU.uA.value = wide * (.8 + .2 * glow); homeG.visible = wide > 0; homeG.scale.setScalar(Math.max(maxR * 1.5, R * px * hp));
+    grain.visible = wide > 0; grain.material.uniforms.uA.value = wide; grain.scale.setScalar(homeG.scale.x);
+    const next = smooth(.35, .95, wide); webU.uA.value = .5 * next; if (webs) webs.visible = next > 0 && mates.length > 0;
+    if (mates.length) { const reach = R * px * Math.max(hp + 62, clamp(w * .33, 118, 360)), tall = w < h ? 1.5 : .8, A = webs.geometry.attributes.aA, B = webs.geometry.attributes.aB;
+      mates.forEach((p, i) => { p.life = Math.max(...p.os.map(o => o.life)); const q = p.far * reach; const side = Math.cos(p.a - yaw) * q, deep = -Math.sin(p.a - yaw) * q * .4, cy = Math.cos(yaw), sy = Math.sin(yaw); // a shallow orbit, so none of them slips behind the controls
+        p.pos.set(cy * side + sy * deep, p.h * q * tall + Math.sin(uT.value * .3 + p.phase) * reach * .012, -sy * side + cy * deep); p.mesh.quaternion.copy(cam.quaternion).multiply(p.tilt); p.mesh.position.copy(p.pos); p.mesh.scale.setScalar(R * px * p.size * room * (hover === 'u' + i ? 1.15 : 1)); p.u.uA.value = next * p.life; p.mesh.visible = p.u.uA.value > .01;
+        const n = P0.copy(p.pos).multiplyScalar(R * px * hp * .5 / p.pos.length()); for (let j = i * 4; j < i * 4 + 4; j++) { A.setXYZ(j, n.x, n.y, n.z); B.setXYZ(j, p.pos.x, p.pos.y, p.pos.z); } }); A.needsUpdate = B.needsUpdate = true; }
     for (const c of clouds) { const r = c.p * uR.value, a = c.a + .9 * Math.log(r / 40); c.position.set(Math.cos(a) * r, c.y * r, Math.sin(a) * r); c.u.uS.value = c.z * uR.value * 1.25; const near = c.position.distanceTo(cam.position) / c.u.uS.value; c.u.uA.value = c.g * (set.nebula ?? 1) * (1 - wide) * smooth(.5, 1.6, near); c.visible = c.u.uA.value > .004; }
     nowStar.u.uS.value = clamp(R * px * 46, .9, 26 + R * .02) * (.8 + .2 * glow); nowStar.u.uA.value = .95 * (1 - wide * .85);
     const thump = calm ? 0 : beat * Math.sin(uT.value * 1.15); nowStar.u.uS.value *= 1 + .16 * thump;
@@ -339,8 +396,10 @@ const U = (() => {
       if (set.rings !== false && !focus) for (const l of ringG.children) if (l.visible && l.y > 1) { const a = S.yaw + .55, r = l.scale.x; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('r' + l.y, T == null ? l.y + ' years ago' : l.y + ' years', 'ring', proj(Q), .75 * (1 - wide * 3) * smooth(20, 90, d) * smooth(.12, .3, r / d) * (1 - smooth(1, 1.6, r / d)), 0, null, 6); }
       const cn = 1 - smooth(9, 18, d); if (cn > 0 && !focus) ['60 seconds', '24 hours', days + ' days'].forEach((n, i) => { const a = S.yaw - .5 + i * .28, r = CL[i][1]; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('c' + i, n, 'ring', proj(Q), cn, 13, null, 3); });
       if (!focus) put('now', T == null ? 'Now' : String(Math.floor(T)), 'mem', proj(Q.set(0, 0, 0)), vis * (d < 5 ? .0 : 1), 20, null, 3);
-      if (!focus) for (const p of ports) put('b' + p.o.m.id, p.o.m.from ? 'The universe this came from' : 'A connected universe', 'ring', proj(p.pos), vis * p.life * .9 * smooth(90, 200, d), 26, null, 5);
-      put('home', 'You are here', 'group', proj(Q.set(0, 0, 0)), smooth(.55, 1, wide), 46, null, 0);
+      if (!focus) for (const p of ports) put('b' + p.o.m.id, nameOf(p.o.m.from ? p.o.m.by : p.o.m.to?.[0]) || (p.o.m.from ? 'The universe this came from' : 'A connected universe'), 'ring', proj(p.pos), vis * p.life * .9 * smooth(90, 200, d), 26, null, 5);
+      const lean = Math.abs(Math.sin(S.pitch));
+      put('home', nameOf(set.me) || 'Your Universe is Here', 'group', proj(Q.set(0, 0, 0)), smooth(.55, 1, wide), life.px * (.2 + .5 * lean) + 26, null, 0);
+      for (const p of mates) { p.scr = p.mesh.visible ? proj(p.pos) : null; if (p.scr) put('u' + p.i, nameOf(p.name) || (p.os[0].m.from ? 'A friend’s Universe' : 'A connected Universe'), 'mem', p.scr, smooth(.55, 1, wide) * p.life * .9, p.size * .62 + 16, { mate: p.i }, 1); }
     }
     if (set.names === false && !override) want.splice(0, want.length, ...want.filter(l => l.key === hover)); // labels hidden: only the star under the pointer says its name. Pictures decide for themselves.
     if (!override) for (const l of want) if (l.x > 0 && l.x < view.w) l.x = clamp(l.x, l.w / 2 + 8, view.w - l.w / 2 - 8);
@@ -359,7 +418,9 @@ const U = (() => {
     for (const [k, e] of pool) if (!e.on) { e.a *= .85; e.style.opacity = e.a; if (e.a < .02) { e.remove(); pool.delete(k); } }
   }
 
+  const at = r => r ? r.id || (r.mate != null ? 'u' + r.mate : 'g' + r.g) : null;
   function pick(x, y, slop = 30) {
+    for (const p of mates) if (p.scr && p.u.uA.value > .3 && Math.hypot(p.scr[0] - x, p.scr[1] - y) < Math.max(p.size, slop)) return { mate: p.i };
     let best = null, bd = slop;
     for (const o of stars.values()) if (o.scr && o.life > .3) { const d = Math.hypot(o.scr[0] - x, o.scr[1] - y); if (d < bd) { bd = d; best = { id: o.m.id }; } }
     return best || shown.find(l => l.ref && l.a > .1 && Math.abs(l.x - x) < l.w / 2 + 8 && Math.abs(l.y - y) < l.h / 2 + 8)?.ref || null;
@@ -375,7 +436,7 @@ const U = (() => {
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; else moved = 99; pinch = 0; mid = null; vel = [0, 0]; cv.classList.add('drag'); api.ontouch?.(); });
   cv.addEventListener('pointermove', e => {
     const p = ptr.get(e.pointerId);
-    if (!p) { if (e.pointerType === 'mouse') { const h = pick(e.clientX, e.clientY); hover = h ? h.id || 'g' + h.g : null; cv.classList.toggle('hit', !!h); } return; }
+    if (!p) { if (e.pointerType === 'mouse') { const h = pick(e.clientX, e.clientY); hover = at(h); cv.classList.toggle('hit', !!h); } return; }
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptr.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) { drag(dx, dy, e.shiftKey || e.buttons & 2); vel = [dx, dy]; } }
     else { const [a, b] = [...ptr.values()], D = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { ease = 12; setLd(G.ld - Math.log(D / pinch) * 1.5); drag(c[0] - mid[0], c[1] - mid[1], true); } pinch = D; mid = c; }
@@ -396,7 +457,9 @@ const U = (() => {
     api.onframe?.(dt); step(dt); dom(render(innerWidth, innerHeight, dpr));
   }
   const api = {
-    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days, born(id) { if (!calm) births.set(id, clock); },
+    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, set me(v) { set.me = v; }, get life() { return { ...life, rich: homeU.uRich.value, form: homeU.uForm.value }; },
+    // a neighbor the pointer is on, or the one asked for, with the stars that join it to this universe
+    mate(i) { const p = mates[i ?? (hover?.[0] === 'u' ? +hover.slice(1) : -1)]; return p?.scr && p.u.uA.value > .3 ? { i: p.i, name: p.name, x: p.scr[0], y: p.scr[1], r: p.size, stars: p.os.map(o => o.m.t) } : null; }, get mates() { return mates.length; }, floor: 0, load, calm, days, born(id) { if (!calm) births.set(id, clock); },
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
     jump(k) { S.ld = Math.log(home * k); G.ld = Math.log(home); G.yaw = away() - .12; S.yaw = G.yaw - .5; fly(.75); },
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },
