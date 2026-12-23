@@ -12,10 +12,11 @@
 </head>
 <body>
 <canvas id="sky" tabindex="0" aria-label="Your universe in 3D. Drag to orbit, scroll or pinch to zoom, press a star to open it. Arrow keys orbit, plus and minus zoom, N and P step through memories."></canvas>
-<div id="labels" aria-hidden="true"></div>
+<div id="labels" data-bugloop-mask aria-hidden="true"></div>
+<div id="mate" data-bugloop-mask role="tooltip" hidden></div>
 
 <header id="top">
-  <div id="brand"><strong id="uname">Personal Universe</strong><span id="status">An example life</span></div>
+  <div id="brand" data-bugloop-mask><strong id="uname">Personal Universe</strong><span id="status">An example life</span></div>
   <div id="wrap">
     <nav id="bar" aria-label="Universe">
       <div class="set">
@@ -36,9 +37,9 @@
   </div>
 </header>
 
-<div id="live" hidden><i></i><span id="lvText" role="status"></span><button id="lvEnd">End chat</button></div>
+<div id="live" data-bugloop-mask hidden><i></i><span id="lvText" role="status"></span><button id="lvEnd">End chat</button></div>
 
-<section id="intro" aria-live="polite">
+<section id="intro" data-bugloop-mask aria-live="polite">
 </section>
 
 <section id="tour" hidden aria-live="polite">
@@ -54,7 +55,7 @@
 </section>
 
 <footer id="dock" hidden>
-  <div class="readout">
+  <div class="readout" data-bugloop-mask>
     <button id="dAdd" class="mini" data-tip="Add memory" aria-label="Add memory"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <p id="read"><b id="rScale"></b> <span id="rLine"></span></p>
     <button id="dTalk" class="mini"><svg viewBox="0 0 24 24"><path id="talkIcon" d="M4 5h16v11.5h-9L6.5 20v-3.5H4z"/></svg></button>
@@ -67,8 +68,8 @@
   <div class="scale"><input id="scale" type="range" min="0" max="1000" step="1" aria-label="Scale, from this second to the cosmos"><div id="stops"></div></div>
 </footer>
 
-<aside id="panel" hidden role="dialog" aria-labelledby="pTitle"></aside>
-<div id="toast" role="status" hidden></div>
+<aside id="panel" data-bugloop-mask hidden role="dialog" aria-labelledby="pTitle"></aside>
+<div id="toast" data-bugloop-mask role="status" hidden></div>
 <input id="file" type="file" accept="image/*" hidden>
 <input id="restore" type="file" accept=".json,application/json" hidden>
 <div id="fail" hidden><h1>This browser could not start 3D graphics</h1><p>Your memories are safe and listed under Memories. Try a different browser, or turn on hardware acceleration, to see the sky.</p></div>

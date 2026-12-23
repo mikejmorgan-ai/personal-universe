@@ -59,7 +59,28 @@ void main(){vec2 p=(gl_PointCoord-.5)*2.;float g;
  gl_FragColor=vec4(vC*g,1.);}`,
 
   homeV: `varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  homeF: GALAXY + `varying vec2 v;uniform vec3 uC;uniform float uA;void main(){float g=galaxy(v,5.);gl_FragColor=vec4((uC*g*1.3+vec3(1.)*pow(g,3.)*.5)*uA,1.);}`,
+// A whole galaxy on one quad. uForm: loose cloud to spiral. uTight: how firmly the arms wind. uRich: how full it is. uK makes each one its own.
+  homeF: NOISE + `varying vec2 v;uniform vec3 uC,uC1,uC2;uniform float uA,uT,uForm,uTight,uRich,uK,uArms;
+float f3(vec3 p){return vn(p)*.55+vn(p*2.1+3.1)*.28+vn(p*4.3+7.7)*.17;}
+void main(){float r=length(v);if(r>1.)discard;float th=uT*.022,c=cos(th),s=sin(th);vec2 p=mat2(c,-s,s,c)*v;
+ p.y*=mix(1.4,1.,uForm);r=length(p);float edge=smoothstep(1.,.5,length(v));
+ vec3 q=vec3(p*3.2,uK);float w=f3(q)-.5,dustN=f3(vec3(p*8.,uK+4.)),fine=f3(vec3(p*19.,uK+9.));
+ float ph=uArms*(atan(p.y,p.x)+w*mix(2.6,.8,uTight))+uArms*mix(1.5,2.7,uTight)*log(r+.05);
+ float arm=pow(.5+.5*cos(ph),mix(1.1,3.2,uTight*uForm)),in1=smoothstep(.06,.24,r);
+ float lane=pow(.5+.5*cos(ph+1.05),5.)*in1*smoothstep(.25,.7,dustN+.12)*uForm;
+ float disc=exp(-r*mix(4.6,2.5,uRich))*edge,cloud=.35+1.5*smoothstep(.28,.78,dustN*.65+fine*.35);
+ float body=mix(cloud*(.75+w),(.16+1.15*arm)*cloud,uForm);
+ float core=exp(-r*r*mix(60.,95.,uForm))*.95+exp(-r*mix(7.,10.,uForm))*.5;
+ float knots=smoothstep(.6,.86,vn(vec3(p*24.,uK+2.)))*arm*uForm*in1;
+ vec3 col=mix(uC,uC1,smoothstep(.04,.42,r+w*.12))*disc*body*(.85+.7*uRich);
+ col+=uC2*(knots*disc*1.5+smoothstep(.5,.85,f3(vec3(p*5.,uK+13.)))*disc*(.25+.6*uRich));
+ col*=1.-.78*lane;col+=mix(uC,vec3(1.),.45*exp(-r*22.))*core;
+ gl_FragColor=vec4(col*uA*edge,1.);}`,
+  // The stars in it, sized in pixels so they stay crisp.
+  grainV: `attribute vec4 aS;attribute vec3 aC;uniform float uT,uPx,uA,uRich;varying vec3 vC;
+void main(){float t=uT*.022,c=cos(t),s=sin(t);vec3 p=vec3(c*position.x-s*position.z,position.y,s*position.x+c*position.z);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=aS.x*uPx;
+ vC=aC*uA*step(aS.w,uRich)*(.72+.28*sin(uT*aS.y+aS.z));}`,
 
   // A quad that always faces the viewer.
   billV: `uniform float uS;varying vec2 v;void main(){v=position.xy;vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);mv.xy+=position.xy*uS;gl_Position=projectionMatrix*mv;}`,
