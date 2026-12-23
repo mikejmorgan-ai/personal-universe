@@ -102,7 +102,7 @@ const U = (() => {
     }
     const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   })();
-  let clouds = [];
+  let clouds = [], ports = [], beat = 0, beating = false; // ports: other universes joined to this one; beat: the pulse while sound plays
 
   // ---- the clock around now: seconds, hours, days of the year
   const days = (() => { const y = new Date().getFullYear(); return new Date(y, 1, 29).getMonth() === 1 ? 366 : 365; })();
@@ -177,6 +177,13 @@ const U = (() => {
     }
     const people = {}; for (const o of all) for (const p of o.m.who) (people[low(p)] ||= []).push(o);
     for (const p of Object.values(people)) for (let i = 1; i < p.length; i++) if (p[i].g !== p[i - 1].g) links.push({ a: p[i - 1], b: p[i], k: .32, c: rgb(mood.soft) });
+    // a star that was sent or received reaches out to another universe, just past the edge of this one
+    for (const p of ports) { scene.remove(p.core, p.haze); p.core.material.dispose(); p.haze.material.dispose(); } ports = [];
+    for (const o of all.filter(o => o.m.from || o.m.sent).slice(-6)) {
+      const r = rOf(nowYear() - o.y0), a = o.base + .9 * Math.log(r / 40) + .22, c = o.col.map((x, i) => mix(x, rgb(mood.accent)[i], .4)), p = { o, life: 1, g: { i: -1 }, pos: new V3(Math.cos(a) * maxR * 1.12, maxR * .1, Math.sin(a) * maxR * 1.12) };
+      p.core = bill(SH.starF, { uT, uK: u(o.key), uNear: u(0) }); p.haze = bill(SH.cloudF, { map: u(cloudTex), uK: u(o.key * 6) }); p.core.u.uC.value = new V3(...c); p.haze.u.uC.value = new V3(...c); p.core.position.copy(p.pos); p.haze.position.copy(p.pos); scene.add(p.core, p.haze); ports.push(p);
+      links.push({ a: o, b: p, k: 1 + links.length, c: c.map(x => x * .8) });
+    }
     buildLines();
     // soft clouds along the arms
     clouds.forEach(c => { scene.remove(c); c.material.dispose(); }); clouds = [];
@@ -212,7 +219,7 @@ const U = (() => {
   function shape(d) { const g = groups[d]; const c = new V3(); g.ids.forEach(i => c.add(stars.get(i).pos)); c.multiplyScalar(1 / g.ids.length); return Math.max(...g.ids.map(i => stars.get(i).pos.distanceTo(c)), 14); }
 
   function step(dt, t) {
-    clock += dt; idle += dt; uT.value = t ?? clock;
+    clock += dt; idle += dt; beat += ((beating ? 1 : 0) - beat) * Math.min(1, dt * .7); uT.value = t ?? clock;
     if (T != null) for (const o of stars.values()) place(o);
     const k = calm ? 1 : 1 - Math.exp(-dt * ease);
     if (!override && !calm && set.motion !== false && idle > 2.5 && !focus?.id) G.yaw += dt * .018;
@@ -245,9 +252,11 @@ const U = (() => {
     homeU.uA.value = wide; homeG.visible = wide > 0; homeG.scale.setScalar(Math.max(maxR * 1.5, R * px * 40));
     for (const c of clouds) { const r = c.p * uR.value, a = c.a + .9 * Math.log(r / 40); c.position.set(Math.cos(a) * r, c.y * r, Math.sin(a) * r); c.u.uS.value = c.z * uR.value * 1.25; const near = c.position.distanceTo(cam.position) / c.u.uS.value; c.u.uA.value = c.g * (set.nebula ?? 1) * (1 - wide) * smooth(.5, 1.6, near); c.visible = c.u.uA.value > .004; }
     nowStar.u.uS.value = clamp(R * px * 46, .9, 26 + R * .02) * (.8 + .2 * glow); nowStar.u.uA.value = .95 * (1 - wide * .85);
+    const thump = calm ? 0 : beat * Math.sin(uT.value * 1.15); nowStar.u.uS.value *= 1 + .16 * thump;
+    for (const p of ports) { p.life = p.o.life; p.core.u.uS.value = maxR * .1; p.haze.u.uS.value = maxR * .34; p.core.u.uA.value = .8 * p.life * (1 - wide); p.haze.u.uA.value = .8 * p.life * (1 - wide); p.core.visible = p.haze.visible = p.life * (1 - wide) > .01; }
     for (const l of ringG.children) { const v = l.y <= cursor() - minY + 12 ? 1 : 0; l.visible = v && set.rings !== false && wide < 1; }
-    ringMat.color.setRGB(...rgb(mood.soft)); ringMat.opacity = .085 * (1 - wide) * smooth(20, 90, d);
-    const nowD = cam.position.length(); clockGain.value = 1.5 * (1 - smooth(16, 60, nowD)); dial.visible = nowD < 60; if (dial.visible) buildDial();
+    ringMat.color.setRGB(...rgb(mood.soft)); ringMat.opacity = .085 * (1 + 1.1 * beat + .9 * thump) * (1 - wide) * smooth(20, 90, d);
+    const nowD = cam.position.length(); clockGain.value = (1.5 + .5 * thump) * (1 - smooth(16, 60, nowD)); dial.visible = nowD < 60; if (dial.visible) buildDial();
     const ag = focus?.g;
     for (const o of stars.values()) {
       const dist = o.pos.distanceTo(cam.position), me = focus?.id === o.m.id; o.dist = dist;
@@ -297,6 +306,7 @@ const U = (() => {
       if (set.rings !== false && !focus) for (const l of ringG.children) if (l.visible && l.y > 1) { const a = S.yaw + .55, r = l.scale.x; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('r' + l.y, T == null ? l.y + ' years ago' : l.y + ' years', 'ring', proj(Q), .75 * (1 - wide * 3) * smooth(20, 90, d) * smooth(.12, .3, r / d) * (1 - smooth(1, 1.6, r / d)), 0, null, 6); }
       const cn = 1 - smooth(9, 18, d); if (cn > 0 && !focus) ['60 seconds', '24 hours', days + ' days'].forEach((n, i) => { const a = S.yaw - .5 + i * .28, r = CL[i][1]; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('c' + i, n, 'ring', proj(Q), cn, 13, null, 3); });
       if (!focus) put('now', T == null ? 'Now' : String(Math.floor(T)), 'mem', proj(Q.set(0, 0, 0)), vis * (d < 5 ? .0 : 1), 20, null, 3);
+      if (!focus) for (const p of ports) put('b' + p.o.m.id, p.o.m.from ? 'The universe this came from' : 'A connected universe', 'ring', proj(p.pos), vis * p.life * .9 * smooth(90, 200, d), 26, null, 5);
       put('home', 'You are here', 'group', proj(Q.set(0, 0, 0)), smooth(.55, 1, wide), 46, null, 0);
     }
     if (!override) for (const l of want) if (l.x > 0 && l.x < view.w) l.x = clamp(l.x, l.w / 2 + 8, view.w - l.w / 2 - 8);
@@ -351,7 +361,7 @@ const U = (() => {
     api.onframe?.(dt); step(dt); dom(render(innerWidth, innerHeight, dpr));
   }
   const api = {
-    ok: true, floor: 0, load, calm, days,
+    ok: true, set pulse(v) { beating = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days,
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
     jump(k) { S.ld = Math.log(home * k); G.ld = Math.log(home); G.yaw = away() - .12; S.yaw = G.yaw - .5; fly(.75); },
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },
