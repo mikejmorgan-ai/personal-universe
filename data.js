@@ -26,17 +26,24 @@ function signOf(m) { // the Sun's sign when it happened; a month alone counts as
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+// Star types, hottest first: color, how large it shines, and the color in words. Without one, a star takes the color of its feeling.
+const TYPES = { O: ['#7fa8ff', 1.4, 'blue'], B: ['#a9c6ff', 1.22, 'blue-white'], A: ['#eef3ff', 1.12, 'white'], F: ['#fff3cf', 1.02, 'yellow-white'], G: ['#ffdc7a', .98, 'yellow'], K: ['#ffa861', .95, 'orange'], M: ['#ff7f5c', .9, 'red'] };
+
+// A fictional life in ten milestones. Dates move with the calendar, so the distances from Now stay true. `con` names the constellation.
 const EXAMPLES = (() => {
-  const w = new Date(Date.now() - 6 * 864e5);
+  const now = new Date(), Y = now.getFullYear() - (now.getMonth() < 8 ? 1 : 0), w = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 61);
+  const at = (ago, m) => { const y = Y - ago; return { y, m }; };
   return [
-    { id: 'ex1', t: 'First snow', y: 1989, m: 12, feel: 'wonder', who: ['Grandpa Eli'], where: 'The lake house', s: 'He woke me before the sun and carried me to the window in a blanket. The whole lake had gone white and quiet. “Look,” he said, as if he had arranged it.' },
-    { id: 'ex2', t: 'The radio in the garage', y: 1996, m: 7, feel: 'peace', who: ['Grandpa Eli'], where: 'The lake house', s: 'We spent a whole July fixing a radio nobody needed. When it finally crackled, it was only a weather report. We listened to all of it.' },
-    { id: 'ex3', t: 'The long way home', y: 2003, m: 6, feel: 'joy', who: ['Nora'], where: 'Route 61', s: 'Nora had her license for nine days. We missed our turn on purpose and kept missing it until the tank was nearly empty.' },
-    { id: 'ex4', t: 'A one-way ticket', y: 2008, m: 9, feel: 'courage', who: ['Nora'], where: 'Lisbon', s: 'Two suitcases, forty words of Portuguese. At the gate Nora said, “If it goes badly, it will at least be a good story.” It did not go badly.' },
-    { id: 'ex5', t: 'Across the small table', y: 2012, m: 5, feel: 'love', who: ['Nora'], where: 'Lisbon', s: 'The café had one table left and it wobbled. She folded a receipt under the leg, looked up, and I knew. I still have the receipt.' },
-    { id: 'ex6', t: 'When the radio went quiet', y: 2016, m: 2, feel: 'grief', who: ['Grandpa Eli'], where: 'The lake house', s: 'I drove up alone to empty the garage. The radio was still tuned to the weather. I turned it on and sat on the floor until it got dark.' },
-    { id: 'ex7', t: 'Iris arrives', y: 2019, m: 4, feel: 'love', who: ['Iris', 'Nora'], where: 'Home', s: 'Four in the morning, rain on the glass. She held my finger as if she had been looking for it.' },
-    { id: 'ex8', t: 'Pancakes for dinner', y: w.getFullYear(), m: w.getMonth() + 1, d: w.getDate(), feel: 'joy', who: ['Iris'], where: 'Home', s: 'Iris asked what the old radio was for. We plugged it in together. Light snow by morning, it said, and she ran to the window to wait.' },
+    { id: 'ex1', t: 'The day I was born', ...at(38, 4), type: 'O', con: 'Family', tags: ['Origins', 'Family'], feel: 'wonder', who: ['Mom', 'Dad'], where: 'County hospital', s: 'I only know it from the telling. Rain all night, Dad running back to the car for a blanket, and Mom saying my name out loud for the first time.', refl: 'You were loved before you could remember it.' },
+    { id: 'ex2', t: 'First day of school', ...at(33, 9), type: 'G', con: 'Growing Up', tags: ['Growing Up'], feel: 'courage', who: ['Mom'], where: 'Maple Street School', s: 'New shoes, a lunchbox I kept opening to check. Mom waved from the gate until I went in. She told me years later that she cried in the car.', refl: 'Two people were brave that morning.' },
+    { id: 'ex3', t: 'First kiss', ...at(23, 8), type: 'A', con: 'Love', tags: ['Love'], feel: 'joy', who: ['Jamie'], where: 'Behind the bleachers', s: 'We talked about nothing for an hour because neither of us knew how to stop talking. Then we did. I walked home the long way.', refl: 'It lasted a second, and you still know what the air smelled like.' },
+    { id: 'ex4', t: 'High school graduation', ...at(20, 6), type: 'B', con: 'Growing Up', tags: ['Milestones', 'Growing Up'], feel: 'joy', who: ['Mom', 'Dad'], where: 'The football field', s: 'The gown was too hot and the speeches were too long. Dad whistled when they read my name. I pretended to be embarrassed.', refl: 'You were in a hurry to leave, and they were trying to slow it down.' },
+    { id: 'ex5', t: 'First apartment keys', ...at(16, 7), type: 'F', con: 'Growing Up', tags: ['Milestones'], feel: 'courage', who: [], where: 'Fourth floor, no elevator', s: 'One room, one window, one folding chair. I ate noodles on the floor and locked the door twice, just to hear it.', refl: 'It was small, and it was the first place that was yours.' },
+    { id: 'ex6', t: 'Met the love of my life', ...at(13, 5), type: 'O', con: 'Love', tags: ['Love'], feel: 'love', who: ['Nora'], where: 'A crowded café', s: 'There was one free chair, and it was at Nora’s table. The coffee went cold. They had to ask us to leave so they could close.', refl: 'You almost went somewhere else that day.' },
+    { id: 'ex7', t: 'Wedding day', ...at(10, 6), type: 'O', con: 'Love', tags: ['Love', 'Family'], feel: 'love', who: ['Nora', 'Mom', 'Dad'], where: 'The garden', s: 'The wind took the napkins and half my vows. Nora laughed, so I said the rest from memory. I meant every word I forgot, too.', refl: 'What went wrong is the part everyone still tells.' },
+    { id: 'ex8', t: 'First child born', ...at(7, 4), type: 'O', con: 'Family', tags: ['Family'], feel: 'love', who: ['Iris', 'Nora'], where: 'County hospital', s: 'Four in the morning, rain on the glass. Iris held my finger as if she had been looking for it.', refl: 'You walked in as two and came home as three.' },
+    { id: 'ex9', t: 'Dream job, big leap', ...at(3, 3), type: 'A', con: 'Growing Up', tags: ['Milestones'], feel: 'courage', who: ['Nora'], where: 'The kitchen table', s: 'I had the safe job and the letter from the other one. Nora read my face and said, “You already know.” I gave notice on Monday.', refl: 'You were scared, and you went anyway.' },
+    { id: 'ex10', t: 'A quiet evening that felt like home', y: w.getFullYear(), m: w.getMonth() + 1, d: w.getDate(), type: 'K', con: 'Family', tags: ['Family'], feel: 'peace', who: ['Iris', 'Nora'], where: 'Home', s: 'Dishes in the sink, Iris asleep across both our laps, nobody reaching for a phone. Nothing happened. I wanted to keep it.', refl: 'This is what all the other days were heading toward.' },
   ].map(m => ({ ...m, ex: true }));
 })();
 
@@ -132,6 +139,10 @@ function constellations(mems, mode) {
     if (a.feel === b.feel) s += .5;
     return s + (Math.abs(a.y - b.y) < 3 ? .4 : 0);
   };
+  // stars that name their constellation go there, along with any star tagged with that name; the rest find their own
+  const named = new Map(); for (const m of mems) if (m.con) named.set(low(m.con), { name: m.con, con: true, ids: [] });
+  const homeOf = m => m.con ? low(m.con) : (m.tags || []).map(low).find(t => named.has(t));
+  const all = mems; mems = all.filter(m => { const k = named.size && homeOf(m); if (k) named.get(k).ids.push(m.id); return !k; });
   const S = mems.map(a => mems.map(b => near(a, b)));
   const sets = mems.map((_, i) => [i]);
   for (;;) {
@@ -144,12 +155,12 @@ function constellations(mems, mode) {
     if (!pair) break;
     sets[pair[0]].push(...sets.splice(pair[1], 1)[0]);
   }
-  const used = new Set();
-  return sets.map(set => {
+  const used = new Set(named.keys());
+  return [...named.values(), ...sets.map(set => {
     const g = set.map(i => mems[i]), half = Math.max(2, Math.ceil(g.length * .6));
     const pick = [top(g.flatMap(m => m.who), half), top(g.map(m => m.where), half), top(g.flatMap(m => m.tags || []), half), top(g.flatMap(themesOf), half), top(g.map(m => m.feel), half)].filter(x => x && !used.has(low(x)));
     const years = g.map(m => m.y), name = g.length < 2 ? g[0].t : pick[0] || `${Math.min(...years)} to ${Math.max(...years)}`;
     used.add(low(name));
     return { name: name[0].toUpperCase() + name.slice(1), ids: g.map(m => m.id) };
-  });
+  })];
 }

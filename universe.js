@@ -26,7 +26,7 @@ const U = (() => {
   const rOf = age => 7 + 40 * Math.pow(Math.max(age, 0), .62);
   const cursor = () => T ?? nowYear();
   const tint = m => { // a star's color: its feeling, warmed toward the season's sign if the zodiac layer is on
-    const f = rgb(mood.feel[Math.max(0, FEEL.indexOf(m.feel))]), a = set.astro, s = a?.on && signOf(m); if (!s) return f;
+    const f = rgb(TYPES[m.type]?.[0] || mood.feel[Math.max(0, FEEL.indexOf(m.feel))]), a = set.astro, s = a?.on && signOf(m); if (!s) return f;
     const c = rgb(SIGNS[s][2]), k = a.view === 'full' ? 1 : .4; return f.map((x, i) => mix(x, c[i], k));
   };
   const kin = m => { const a = set.astro, s = a?.on && signOf(m); return s && [a.sun, a.moon, a.rising].includes(s) ? 1.22 : 1; };
@@ -150,11 +150,11 @@ const U = (() => {
     groups = constellations(list, set.group || 'auto').map((g, i) => ({ ...g, i }));
     const N = groups.length;
     for (const g of groups) {
-      const slot = 6.2832 / Math.max(N, 1), J = Math.min(.5, slot * .34);
+      const slot = 6.2832 / Math.max(N, 1), J = g.con ? Math.min(.78, slot * .4) : Math.min(.5, slot * .34); // named constellations open a little wider
       g.ids.forEach((id, k) => {
         const m = list.find(x => x.id === id), r = rng(hash(id)), o = { m, g, y0: yearOf(m), pos: new V3(), motes: [], life: 1, flash: 0, sc: new V3(), key: r() };
         o.base = g.i * slot + (g.ids.length > 1 ? (k % 2 ? 1 : -1) * J * (.45 + .55 * r()) : 0); o.h = (r() - .5) * .6;
-        o.col = tint(m); o.kin = kin(m);
+        o.col = tint(m); o.kin = kin(m) * (TYPES[m.type]?.[1] || 1);
         o.star = bill(SH.starF, { uT, uK: u(o.key), uNear: u(0) }); o.star.u.uC.value = new V3(...o.col); scene.add(o.star);
         m.who.slice(0, 6).forEach((name, j) => {
           const b = bill(SH.moteF), col = rgb(mood.feel[hash(low(name)) % 7]), ring = new THREE.LineLoop(orbitGeo, new THREE.LineBasicMaterial({ transparent: true, depthTest: false, blending: THREE.AdditiveBlending }));
@@ -290,7 +290,7 @@ const U = (() => {
   function layout(wide, d, px) {
     const want = [], put = (key, text, kind, p, a, dy, ref, pri) => { if (a > .02 && p) want.push({ key, text, kind, x: p[0], y: p[1] + dy, alt: kind === 'mem' ? p[1] - dy : kind === 'group' ? p[1] + dy - 30 : null, a: Math.min(a, 1), ref, pri, w: wid(text, kind) }); };
     for (const o of stars.values()) o.scr = o.life > .1 && wide < .6 ? proj(o.pos) : null;
-    if (set.names !== false) {
+    {
       const vis = 1 - smooth(0, .5, wide);
       for (const o of stars.values()) {
         const me = focus?.id === o.m.id; if (!o.scr) continue;
@@ -309,6 +309,7 @@ const U = (() => {
       if (!focus) for (const p of ports) put('b' + p.o.m.id, p.o.m.from ? 'The universe this came from' : 'A connected universe', 'ring', proj(p.pos), vis * p.life * .9 * smooth(90, 200, d), 26, null, 5);
       put('home', 'You are here', 'group', proj(Q.set(0, 0, 0)), smooth(.55, 1, wide), 46, null, 0);
     }
+    if (set.names === false && !override) want.splice(0, want.length, ...want.filter(l => l.key === hover)); // labels hidden: only the star under the pointer says its name. Pictures decide for themselves.
     if (!override) for (const l of want) if (l.x > 0 && l.x < view.w) l.x = clamp(l.x, l.w / 2 + 8, view.w - l.w / 2 - 8);
     want.sort((a, b) => a.pri - b.pri); shown = [];
     for (const l of want) { l.h = l.kind === 'group' ? 24 : 18; const hit = o => Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 8 && Math.abs(o.y - l.y) < (o.h + l.h) / 2 + 2; if (shown.some(hit)) { if (l.alt == null) continue; l.y = l.alt; if (shown.some(hit)) continue; } if (l.x < -80 || l.x > view.w + 80 || !override && (l.y < (view.w < 641 ? 116 : 74) || l.y > view.h - api.floor)) continue; shown.push(l); }
@@ -346,6 +347,7 @@ const U = (() => {
     if (ptr.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) { drag(dx, dy, e.shiftKey || e.buttons & 2); vel = [dx, dy]; } }
     else { const [a, b] = [...ptr.values()], D = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { ease = 12; setLd(G.ld - Math.log(D / pinch) * 1.5); drag(c[0] - mid[0], c[1] - mid[1], true); } pinch = D; mid = c; }
   });
+  cv.addEventListener('pointerleave', () => { hover = null; });
   const up = e => { if (!ptr.delete(e.pointerId)) return; pinch = 0; mid = null; if (!ptr.size) { cv.classList.remove('drag'); if (e.type === 'pointerup' && moved <= 6) api.onpick?.(pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 26 : 38)); else if (moved < 99 && !(e.buttons & 2)) { ease = 3; G.yaw -= vel[0] * .03; G.pitch = clamp(G.pitch + vel[1] * .02, -1.45, 1.45); } } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('wheel', e => { e.preventDefault(); api.ontouch?.(); idle = 0; ease = 7; setLd(G.ld + clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * (e.ctrlKey ? .008 : .0024)); }, { passive: false });
@@ -361,7 +363,7 @@ const U = (() => {
     api.onframe?.(dt); step(dt); dom(render(innerWidth, innerHeight, dpr));
   }
   const api = {
-    ok: true, set pulse(v) { beating = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days,
+    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days,
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
     jump(k) { S.ld = Math.log(home * k); G.ld = Math.log(home); G.yaw = away() - .12; S.yaw = G.yaw - .5; fly(.75); },
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },
