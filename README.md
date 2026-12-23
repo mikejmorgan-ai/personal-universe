@@ -85,6 +85,7 @@ A project key opens the report form on the page, and needs your site's address o
 | `universe.js` | The 3D scene, camera, flyby and labels |
 | `sound.js` | The optional ambient pad, made with the Web Audio API |
 | `app.js` | The guide, star links, saving, panels, the conversation, the manual form, Remix and sharing |
+| `flyby.mp4` | A 15-second clip of the flyby, for sharing |
 | `three.min.js` | Three.js r160 (MIT license, included unchanged) |
 
 ## Contributing
