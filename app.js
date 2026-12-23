@@ -5,13 +5,13 @@
   const $ = id => document.getElementById(id), KEY = 'personal-universe-1', DRAFT = KEY + '-draft';
   const h = (tag, p = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (k === 'style') e.style.cssText = v; else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
   const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
-  const DEF = { name: '', mood: 'ember', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false }, tone0: 528, offered: 0, bridgeNo: 0, u: 0 };
+  const DEF = { name: '', mood: 'ember', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false }, tone0: 528, offered: 0, bridgeNo: 0, order: [], flyOrder: true, u: 0 };
 
   // ---- saving: this browser first, then the viewer's own private store when there is one
   let own = {}, set = { ...DEF }, uid = null, col = null, sdoc = null, where = 'browser', fresher = true; // fresher: this browser had nothing saved when the page opened
   const num = (v, a, b, d) => Number.isFinite(+v) ? clamp(+v, a, b) : d;
   const cleanAstro = a => { a = a && typeof a === 'object' ? a : {}; const g = x => Object.hasOwn(SIGNS, String(x)) ? x : ''; const state = ['asked', 'yes', 'no'].includes(a.state) ? a.state : ''; return { state, on: state === 'yes', view: a.view === 'full' ? 'full' : 'soft', sun: g(a.sun), moon: g(a.moon), rising: g(a.rising) }; };
-  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), mood: MOODS[s.mood] ? s.mood : 'ember', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
+  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), mood: MOODS[s.mood] ? s.mood : 'ember', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), order: (Array.isArray(s.order) ? s.order : []).filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 1000), flyOrder: s.flyOrder !== false, density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
   const clean = m => { // whatever comes in from a file, a store or Claude leaves here in a known shape
     if (!m || typeof m !== 'object') return null; if (m.del) return { id: String(m.id), del: 1, u: +m.u || 0 };
     const now = new Date().getFullYear(), y = Math.round(+m.y); if (!(y >= 1880 && y <= now) || !String(m.t || '').trim()) return null;
@@ -32,6 +32,14 @@
   const memories = () => [...(set.noEx || gift ? [] : EXAMPLES), ...Object.values(own).filter(m => !m.del), ...(gift ? [gift] : [])];
   const find = id => memories().find(m => m.id === id);
   const sorted = () => memories().sort((a, b) => yearOf(a) - yearOf(b));
+  // The Memories list: newest first, or the order someone dragged it into. Dates and distances never change.
+  function arranged() {
+    const time = sorted().reverse(); if (!set.order.length) return time;
+    const at = new Map(set.order.map((id, i) => [id, i])), l = time.filter(m => at.has(m.id)).sort((a, b) => at.get(a.id) - at.get(b.id));
+    for (const m of time) if (!at.has(m.id)) { const i = l.findIndex(x => yearOf(x) < yearOf(m)); l.splice(i < 0 ? l.length : i, 0, m); } // a star added later slots in by date
+    return l;
+  }
+  const reordered = () => { const t = sorted().reverse(); return arranged().some((m, i) => m.id !== t[i].id); };
 
   async function connect() {
     try {
@@ -73,7 +81,7 @@
     P.replaceChildren(h('div', { class: 'head' }, h('h2', { id: 'pTitle', text: title, tabindex: '-1' }), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => close() }, icon('M6 6l12 12M18 6 6 18'))), ...kids.flat().filter(Boolean));
     P.classList.remove('talk'); P.hidden = false; P.scrollTop = same && keep ? y : 0; document.body.classList.add('sheet'); $('empty').hidden = true; shift(); if (!keep) $('pTitle').focus({ preventScroll: true });
   }
-  function close(stay) { if (open === 'share') endStudio(); if (open === 'add') hush(); open = null; P.hidden = true; P.replaceChildren(); document.body.classList.remove('sheet'); $('empty').hidden = memories().length > 0 || !$('intro').hidden; shift(); if (!stay && U.ok && U.focused) U.overview(); if (back?.isConnected) back.focus({ preventScroll: true }); }
+  function close(stay) { dropRow?.(); if (open === 'share') endStudio(); if (open === 'add') hush(); open = null; P.hidden = true; P.replaceChildren(); document.body.classList.remove('sheet'); $('empty').hidden = memories().length > 0 || !$('intro').hidden; shift(); if (!stay && U.ok && U.focused) U.overview(); if (back?.isConnected) back.focus({ preventScroll: true }); }
   function shift() { if (!U.ok) return; const p = P.hidden || document.body.classList.contains('touring') && innerWidth < 641 ? null : P.getBoundingClientRect(); const low = innerWidth <= 640, intro = !$('intro').hidden; U.floor = p && low ? 0 : intro || !$('empty').hidden ? innerHeight * .42 : step >= 0 ? 330 : 165; U.offset(p && !low ? 200 : 0, p && low ? innerHeight * .29 : intro || step >= 0 ? innerHeight * .13 : innerHeight * .06); }
 
   // painted stand-in for a photo, unique to each memory
@@ -125,19 +133,51 @@
   }
   const rows = ms => h('div', { class: 'list' }, ms.map(m => h('button', { onclick: () => card(m.id) }, dotOf(m), h('b', { text: m.t }), h('small', { text: m.y }))));
   function remove(m) {
-    if (m.ex) { set.noEx = true; putSet(); for (const x of EXAMPLES) if (x.id !== m.id) { const c = { ...clean(x), id: newId() }; put(c); } close(); refresh(); return toast('Star removed. The other examples are now yours to edit.'); }
+    if (m.ex) { set.noEx = true; putSet(); const to = {}; for (const x of EXAMPLES) if (x.id !== m.id) { const c = { ...clean(x), id: newId() }; to[x.id] = c.id; put(c); } moveOrder(to); close(); refresh(); return toast('Star removed. The other examples are now yours to edit.'); }
     const old = own[m.id]; put({ id: m.id, del: 1 }); close(); refresh(); toast('Memory removed', 'Undo', () => { put(old); refresh(); card(old.id); });
   }
   function clearEx() { set.noEx = true; putSet(); if (open !== 'add') close(); refresh(); toast('Example stars cleared', 'Undo', () => { set.noEx = false; putSet(); refresh(); }); }
 
   function listPanel() {
-    let q = ''; const out = h('div');
-    const draw = () => { const ms = sorted().reverse().filter(m => !q || low([m.t, m.s, m.who.join(' '), m.where, m.y, m.feel, (m.tags || []).join(' ')].join(' ')).includes(low(q))); out.replaceChildren(ms.length ? rows(ms) : h('p', { class: 'soft', text: q ? 'No memory matches that search.' : 'No memories yet.' })); };
+    let q = ''; const out = h('div'), mine = h('div', { class: 'mine-order' }), said = h('p', { class: 'sr', role: 'status' });
+    const keep = (ids, id, focus) => {
+      set.order = ids; if (!reordered()) set.order = []; putSet(); draw();
+      const i = ids.indexOf(id); said.textContent = `${find(id).t}, now ${i + 1} of ${ids.length}`; if (focus) out.querySelector(`[data-id="${id}"] .grip`)?.focus();
+    };
+    const draw = () => {
+      const all = arranged(), ms = all.filter(m => !q || low([m.t, m.s, m.who.join(' '), m.where, m.y, m.feel, (m.tags || []).join(' ')].join(' ')).includes(low(q)));
+      const list = ms.length ? rows(ms) : h('p', { class: 'soft', text: q ? 'No memory matches that search.' : 'No memories yet.' });
+      if (!q && ms.length > 1) {
+        const ids = ms.map(m => m.id), move = (from, to, focus) => { if (to < 0 || to >= ids.length || to === from) return; const l = [...ids], [x] = l.splice(from, 1); l.splice(to, 0, x); keep(l, x, focus); };
+        list.classList.add('sort'); list.replaceChildren(...[...list.children].map((b, i) => {
+          const grip = h('button', { class: 'grip', title: 'Drag to reorder', 'aria-label': `Move ${ms[i].t}. Use the up and down arrow keys, or drag.`, onkeydown: e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); move(i, i + d, true); } } }, icon('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'));
+          const item = h('div', { class: 'item', 'data-id': ms[i].id, onpointerdown: e => { if (e.button || !e.isPrimary) return; const held = e.target.closest('.grip'); if (held || e.pointerType === 'mouse') drag(e, item, held ? 2 : 6, to => move(i, to)); } }, b, grip); return item;
+        }));
+      }
+      out.replaceChildren(list);
+      mine.replaceChildren(...(reordered() ? [h('button', { class: 'link', text: 'Reset to timeline order', onclick: () => { set.order = []; putSet(); draw(); said.textContent = 'Back in timeline order'; $('pTitle').focus({ preventScroll: true }); } }), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'lFly', checked: set.flyOrder, onchange: e => { set.flyOrder = e.target.checked; putSet(); } }), 'Flyby follows this order')] : [])); mine.hidden = !mine.childNodes.length;
+    };
     panel('list', 'Memories', [
-      memories().length > 5 && h('input', { type: 'search', id: 'find', placeholder: 'Search a name, place or year', 'aria-label': 'Search memories', oninput: e => { q = e.target.value; draw(); } }), out,
+      memories().length > 5 && h('input', { type: 'search', id: 'find', placeholder: 'Search a name, place or year', 'aria-label': 'Search memories', oninput: e => { q = e.target.value; draw(); } }), mine, out, said,
       h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Add memory', onclick: () => add() })),
       h('div', { class: 'foot' }, set.noEx ? h('button', { class: 'link', text: 'Show the example stars', onclick: () => { set.noEx = false; putSet(); refresh(); listPanel(); } }) : h('button', { class: 'link', text: 'Clear the example stars', onclick: clearEx }), h('button', { class: 'link', text: 'Take the tour again', onclick: () => { close(); tour(0); } }), h('button', { class: 'link', text: 'Open a star link', onclick: pasteStar })),
     ]); draw();
+  }
+  // One row follows the pointer and the others make room. Nothing is saved until it is let go.
+  let dropRow = null;
+  function drag(e, item, slack, done) {
+    dropRow?.(); const id = e.pointerId, all = [...item.parentElement.children], from = all.indexOf(item), box = all.map(x => [x.offsetTop, x.offsetHeight]), y0 = e.clientY + P.scrollTop, step = box[from][1] + 2;
+    let y = e.clientY, to = from, on = false, raf = 0;
+    const place = () => {
+      const last = box[box.length - 1], dy = clamp(y + P.scrollTop - y0, box[0][0] - box[from][0], last[0] + last[1] - box[from][0] - box[from][1]), top = box[from][0] + dy, end = top + box[from][1];
+      to = from; for (let i = from + 1; i < all.length && end > box[i][0] + box[i][1] / 2; i++) to = i; for (let i = from - 1; i >= 0 && top < box[i][0] + box[i][1] / 2; i--) to = i;
+      all.forEach((x, i) => { x.style.transform = `translateY(${x === item ? dy : i > from && i <= to ? -step : i < from && i >= to ? step : 0}px)`; });
+    };
+    const tick = () => { const r = P.getBoundingClientRect(), v = y < r.top + 56 ? -7 : y > r.bottom - 56 ? 7 : 0; if (v) { P.scrollTop += v; place(); } raf = requestAnimationFrame(tick); };
+    const moved = ev => { if (ev.pointerId !== id) return; y = ev.clientY; if (!on) { if (Math.abs(y + P.scrollTop - y0) < slack) return; on = true; try { item.setPointerCapture(id); } catch {} item.classList.add('held'); item.parentElement.classList.add('moving'); raf = requestAnimationFrame(tick); } place(); };
+    const stop = ok => { dropRow = null; cancelAnimationFrame(raf); removeEventListener('pointermove', moved); removeEventListener('pointerup', up); removeEventListener('pointercancel', off); if (!on) return; const no = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, { capture: true })); item.classList.remove('held'); item.parentElement?.classList.remove('moving'); all.forEach(x => x.style.transform = ''); if (ok) done(to); };
+    const up = ev => ev.pointerId === id && stop(true), off = ev => ev.pointerId === id && stop(false); dropRow = () => stop(false);
+    addEventListener('pointermove', moved); addEventListener('pointerup', up); addEventListener('pointercancel', off);
   }
 
   // ---- photos: shrunk here, kept with the memory
@@ -154,7 +194,8 @@
     } catch { toast('That picture could not be opened. Try a JPEG or PNG.'); }
   };
   // Editing an example turns the whole example set into the person's own stars.
-  function adopt(m) { if (!m.ex) return own[m.id]; let mine; for (const x of EXAMPLES) { const c = { ...clean(x), id: newId() }; put(c); if (x.id === m.id) mine = c; } set.noEx = true; putSet(); return mine; }
+  function adopt(m) { if (!m.ex) return own[m.id]; let mine; const to = {}; for (const x of EXAMPLES) { const c = { ...clean(x), id: newId() }; to[x.id] = c.id; put(c); if (x.id === m.id) mine = c; } set.noEx = true; moveOrder(to); return mine; }
+  function moveOrder(to) { set.order = set.order.map(id => to[id] || id); putSet(); }
 
   // ---- add and edit
   let draft = null, qi = Math.floor(Math.random() * QUESTIONS.length);
@@ -276,6 +317,29 @@
     return box;
   }
 
+  // ---- before anything leaves: one question, one tap
+  // Only these words can stay on a redacted picture. Everything else might be a name or a place.
+  const PLAIN = new Set([...Object.keys(THEMES), ...FEEL, ...Object.keys(SIGNS), 'Love', 'Growing Up', 'On my own', 'Somewhere', 'Season unknown'].map(low));
+  const themeOf = m => themesOf(m)[0] || cap(m.feel), plainName = g => PLAIN.has(low(g.name)) || /^\d{3}0s$/.test(g.name) ? g.name : (l => l.sort((a, b) => l.filter(x => x === b).length - l.filter(x => x === a).length)[0])(g.ids.map(find).filter(Boolean).map(themeOf)) || 'A constellation';
+  const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], roughly = ys => { const n = Math.ceil((Math.max(...ys) - Math.min(...ys)) / 10); return n < 2 ? 'A few years' : `${cap(COUNT[n] || String(n))} decades`; };
+  let ungate = null;
+  // host is what the card stands in for. subs says what each choice does, href makes a choice a real link, peek shows it before it is pressed.
+  function review(host, { subs, href, peek, pick }) {
+    ungate?.(); const was = document.activeElement, shut = back => { if (!card.isConnected) { ungate = null; return false; } ungate = null; card.remove(); host.hidden = false; peek?.('asis'); if (back) was?.isConnected && was.focus({ preventScroll: true }); return true; };
+    const go = k => { if (href) return setTimeout(() => { shut(); pick(k); }); shut(); pick(k); }; // a link has to stay on the page until the browser has followed it
+    const card = h('section', { class: 'offer gate', id: 'gate', role: 'group', 'aria-labelledby': 'gateQ' }, h('p', { id: 'gateQ', tabindex: '-1', text: 'Before you share, would you like to hide or redact any details?' }),
+      [['hide', 'Hide all labels'], ['redact', 'Redact sensitive info'], ['asis', 'Share as is']].map(([k, n]) => h(href ? 'a' : 'button', { class: 'btn choice', id: 'g-' + k, href: href?.(k), onclick: () => go(k), onpointerenter: e => e.pointerType === 'mouse' && peek?.(k), onpointerleave: () => peek?.('asis'), onfocus: () => peek?.(k), onblur: () => peek?.('asis') }, h('b', { text: n }), h('span', { text: subs[k] }))),
+      h('button', { class: 'link', text: 'Back', onclick: () => shut(true) }));
+    host.before(card); host.hidden = true; ungate = () => shut(true); card.scrollIntoView({ block: 'nearest' }); $('gateQ').focus({ preventScroll: true });
+  }
+  // What a message says. The link opens a fresh universe and never holds this one.
+  function message(k) {
+    if (k === 'hide') return LINK; const mine = Object.values(own).filter(m => !m.del), ys = mine.map(m => m.y), n = mine.length, end = `Start your own here: ${LINK}`; if (!n) return k === 'redact' ? `Personal Universe turns memories into a galaxy of stars. ${end}` : INVITE;
+    const count = n === 1 ? 'one memory' : `${n} memories`, gs = U.groups.filter(g => g.ids.filter(id => own[id]).length > 1).map(g => g.name).slice(0, 3), a = Math.min(...ys), b = Math.max(...ys);
+    if (k === 'redact') return `I’ve been turning my memories into a universe of stars, ${count} so far. ${end}`;
+    return `I’ve been turning my memories into a universe of stars${set.name ? ` called “${set.name}”` : ''}. It holds ${count} ${a === b ? 'from ' + a : `from ${a} to ${b}`}${gs.length ? `, with ${gs.length > 1 ? 'constellations' : 'a constellation'} named ${gs.length > 1 ? gs.slice(0, -1).join(', ') + ' and ' + gs.at(-1) : gs[0]}` : ''}. ${end}`;
+  }
+
   // ---- one star, sent. The link itself carries the title, the date and the note, and nothing is stored anywhere else.
   const pack = m => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify([m.t, m.y, m.m, m.d, m.approx ? 1 : 0, m.note])))).replace(/=+$/, '').replace(/\+/g, '-p').replace(/\//g, '-s');
   function unpack(s) {
@@ -286,15 +350,17 @@
   }
   function sendStar(m, to) {
     let note = ''; const spot = h('div'), box = h('textarea', { id: 'sNote', rows: 2, maxlength: 160, placeholder: 'I still think about this day.', style: 'min-height:76px', oninput: e => { note = e.target.value.trim(); show(); } }), seen = h('p', { class: 'said' });
-    const show = () => { seen.textContent = `“${m.t}”\n${dateOf(m)}${note ? '\n' + note : ''}`; }; show();
+    const rough = { y: Math.floor(m.y / 10) * 10, m: 0, d: 0, approx: true, note: '' }, as = k => k === 'hide' ? { t: 'A star for you', ...rough } : k === 'redact' ? { t: `A star about ${low(themeOf(m))}`, ...rough } : { ...m, note };
+    const show = (k = 'asis') => { const x = as(k); seen.textContent = `“${x.t}”\n${dateOf(x)}${x.note ? '\n' + x.note : ''}`; }; show();
+    const send = async k => {
+      const x = as(k); await copy(`I saved a star for us${k === 'asis' ? `: “${m.t}”` : ''}. Open it to start your own universe, connected to mine: ${LINK}#star-${pack(x)}`, 'Star link copied. Send it whenever you like.', spot);
+      const mine = own[m.id]; if (mine && !mine.del && !mine.sent) { put({ ...mine, sent: true }); refresh(); }
+    };
+    const foot = h('div', { style: 'display:grid;gap:14px' }, h('button', { class: 'btn main', id: 'sCopy', text: 'Copy the star link', onclick: () => review(foot, { peek: show, pick: send, subs: { hide: 'No title, no note, only the decade.', redact: `Says “${as('redact').t}” and the decade. No title or note.`, asis: 'The title, date and note shown above.' } }) }), h('button', { class: 'btn', text: 'Back to the star', onclick: () => card(m.id) }));
     panel('send', to ? 'A star for ' + to : 'Send this star', [
       h('p', { class: 'soft', text: 'Whoever opens the link starts a universe of their own, with this star already in it and a thread of light toward yours.' }),
       h('label', {}, 'Add a note, if you like', box), h('section', { class: 'offer' }, h('p', { class: 'soft', text: 'Everything the link contains' }), seen),
-      h('p', { class: 'fine', text: 'Your story, photo, people, places and other memories stay with you. Anyone who has the link can read what is shown above.' }), spot,
-      h('button', { class: 'btn main', id: 'sCopy', text: 'Copy the star link', onclick: async () => {
-        const text = `I saved a star for us: “${m.t}”. Open it to start your own universe, connected to mine: ${LINK}#star-${pack({ ...m, note })}`; await copy(text, 'Star link copied. Send it whenever you like.', spot);
-        const mine = own[m.id]; if (mine && !mine.del && !mine.sent) { put({ ...mine, sent: true }); refresh(); }
-      } }), h('button', { class: 'btn', text: 'Back to the star', onclick: () => card(m.id) }),
+      h('p', { class: 'fine', text: 'Your story, photo, people, places and other memories stay with you. Anyone who has the link can read what is shown above.' }), spot, foot,
     ]);
   }
 
@@ -462,7 +528,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
       set.astro.on && zodiac(upd),
       h('label', {}, 'Name of this universe', name), h('label', {}, 'Name of your guide', guideName),
       h('div', {}, check('Show labels', 'names'), check('Show rings of years', 'rings'), check('Drift slowly on its own', 'motion')),
-      h('div', { class: 'foot' }, saver && h('button', { class: 'link', text: 'Back up to a file', onclick: () => save('personal-universe-backup.json', JSON.stringify({ kind: KEY, set, own: Object.values(own).filter(m => !m.del) }, null, 1), 'Backup saved') }), h('button', { class: 'link', text: 'Restore a backup', onclick: () => { $('restore').value = ''; $('restore').click(); } }), h('button', { class: 'link', text: 'Reset the look', onclick: () => { set = { ...DEF, astro: set.astro, guide: set.guide, tone0: set.tone0, offered: set.offered, bridgeNo: set.bridgeNo, noEx: set.noEx, seen: set.seen, name: set.name }; upd(); } })),
+      h('div', { class: 'foot' }, saver && h('button', { class: 'link', text: 'Back up to a file', onclick: () => save('personal-universe-backup.json', JSON.stringify({ kind: KEY, set, own: Object.values(own).filter(m => !m.del) }, null, 1), 'Backup saved') }), h('button', { class: 'link', text: 'Restore a backup', onclick: () => { $('restore').value = ''; $('restore').click(); } }), h('button', { class: 'link', text: 'Reset the look', onclick: () => { set = { ...DEF, astro: set.astro, guide: set.guide, tone0: set.tone0, offered: set.offered, bridgeNo: set.bridgeNo, order: set.order, flyOrder: set.flyOrder, noEx: set.noEx, seen: set.seen, name: set.name }; upd(); } })),
     ], keep);
   }
   $('restore').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()), l = d.own.map(clean).filter(m => m && !m.del); if (d.kind !== KEY) throw 0; l.forEach(put); if (d.set) set = { ...cleanSet(d.set), seen: true }; if (l.length) set.noEx = true; putSet(); close(); refresh(); toast(`Restored ${l.length === 1 ? 'one memory' : l.length + ' memories'}`); } catch { toast('That file is not a Personal Universe backup.'); } };
@@ -471,50 +537,78 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   let saver = null, undoFit = null, rec = null;
   const FRAMES = { portrait: ['Portrait', 540, 675], story: ['Story', 450, 800], square: ['Square', 540, 540], wide: ['Wide', 800, 450] };
   async function save(filename, data, ok) { try { await saver.save({ filename, data }); toast(ok); return true; } catch (e) { if (e?.code === 'declined') return true; if (e?.code !== 'rate_limited') return false; toast('One save at a time. Try again in a moment.'); return true; } }
-  function endStudio() { rec?.stop(true); rec = null; undoFit?.(); undoFit = null; if (U.ok) U.studio(null); document.body.classList.remove('studio'); P.querySelectorAll('[src^=blob]').forEach(x => URL.revokeObjectURL(x.src)); }
+  function endStudio() { rec?.stop(true); rec = null; undoFit?.(); undoFit = null; if (U.ok) U.studio(null); document.body.classList.remove('studio'); document.querySelectorAll('.stage [src^=blob]').forEach(x => URL.revokeObjectURL(x.src)); document.querySelector('.stage')?.remove(); }
   function studio(scope) {
     if (!U.ok || !memories().length) return toast('Add a memory first, then you can keep a picture of it.');
     if (open === 'share') endStudio();
-    let frame = 'portrait', names = set.names !== false, t0 = performance.now(); const called = () => scope != null ? U.groups[scope].name : set.name || 'My universe'; let title = names ? called() : ''; // labels off: a picture with no words at all
-    const c = h('canvas', { id: 'shot', 'aria-label': 'Preview of your picture', role: 'img' }), g = c.getContext('2d'), holder = h('div', { class: 'stage' }, c), msg = h('p', { class: 'soft', role: 'status' });
+    let frame = 'portrait', names = set.names !== false, t0 = performance.now(); const called = () => scope != null ? U.groups[scope].name : set.name || 'My universe'; let title = names ? called() : '', mode = 'asis'; // labels off: a picture with no words at all
+    const c = h('canvas', { id: 'shot', 'aria-label': 'Preview of your picture', role: 'img' }), g = c.getContext('2d'), holder = h('div', { class: 'stage' }, c), msg = h('div', { class: 'soft', role: 'status', id: 'sMsg' });
+    const seat = () => { if (!body.isConnected) return removeEventListener('resize', seat); if (innerWidth > 640) P.before(holder); else P.querySelector('.head').after(holder); }; // beside the glass on a wide screen, inside it on a phone
     const fit = () => { undoFit?.(); const [, w, hh] = FRAMES[frame]; undoFit = U.fit(scope, w, hh); };
     const paint = (s, phase) => {
       const [, w, hh] = FRAMES[frame]; if (c.width !== w * s) { c.width = w * s; c.height = hh * s; }
-      const list = U.draw(g, w, hh, s, phase), m = MOODS[set.mood];
+      const list = U.draw(g, w, hh, s, phase), m = MOODS[set.mood], safe = mode === 'redact', lab = names && mode !== 'hide', words = mode === 'hide' || !title ? '' : safe ? (scope != null ? plainName(U.groups[scope]) : 'My universe') : title;
+      const textOf = l => !safe ? l.text : l.kind === 'group' ? (U.groups[l.ref?.g] ? plainName(U.groups[l.ref.g]) : l.text) : l.ref?.id && find(l.ref.id) ? themeOf(find(l.ref.id)) : '';
       g.save(); g.scale(s, s); g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (names) for (const l of list) { if (l.kind === 'ring' || l.key === 'now' || l.y > hh - 96) continue; g.globalAlpha = l.a; g.font = U.FONT[l.kind]; g.fillStyle = l.kind === 'group' ? m.accent : m.ink; g.shadowColor = m.deep; g.shadowBlur = 8 * s; if (l.key !== 'g' + scope) g.fillText(l.text, l.x, l.y); } g.globalAlpha = 1; g.shadowBlur = 0;
-      if (!names && !title) return g.restore();
+      if (lab) for (const l of list) { if (l.kind === 'ring' || l.key === 'now' || l.y > hh - 96) continue; g.globalAlpha = l.a; g.font = U.FONT[l.kind]; g.fillStyle = l.kind === 'group' ? m.accent : m.ink; g.shadowColor = m.deep; g.shadowBlur = 8 * s; if (l.key !== 'g' + scope) g.fillText(textOf(l), l.x, l.y); } g.globalAlpha = 1; g.shadowBlur = 0;
+      if (!lab && !words) return g.restore();
       const f = g.createLinearGradient(0, hh - 150, 0, hh); f.addColorStop(0, m.deep + '00'); f.addColorStop(1, m.deep + 'd9'); g.fillStyle = f; g.fillRect(0, hh - 150, w, 150);
       const ys = (scope != null ? U.groups[scope].ids.map(find) : memories()).map(x => x.y), a = Math.min(...ys), b = Math.max(...ys);
-      g.fillStyle = m.ink; let size = 38; do g.font = `${size}px Bellefair,Palatino,serif`; while (g.measureText(title).width > w - 60 && --size > 14); g.fillText(title, w / 2, hh - 58);
-      g.font = '500 14px "Hanken Grotesk",sans-serif'; g.fillStyle = m.soft; if (names) g.fillText(a === b ? String(a) : `${a} to ${b}`, w / 2, hh - 28); g.restore();
+      g.fillStyle = m.ink; let size = 38; do g.font = `${size}px Bellefair,Palatino,serif`; while (g.measureText(words).width > w - 60 && --size > 14); g.fillText(words, w / 2, hh - 58);
+      g.font = '500 14px "Hanken Grotesk",sans-serif'; g.fillStyle = m.soft; if (lab) g.fillText(safe ? roughly(ys) : a === b ? String(a) : `${a} to ${b}`, w / 2, hh - 28); g.restore();
     };
     const dprS = Math.min(2, Math.max(1.2, devicePixelRatio || 1));
     const live = ms => { if (!c.isConnected || c.hidden) return; if (rec) rec.frame(ms); else paint(dprS, ((ms - t0) / 8000) % 1); };
     const busyUi = b => { P.querySelectorAll('.studio button,.studio input,.studio select').forEach(x => x.disabled = b); };
     const deliver = async (blob, name, video) => {
-      if (set.offered < 3) { set.offered = 3; putSet(); holder.parentElement?.append(shareOffer(true)); }
+      if (set.offered < 3) { set.offered = 3; putSet(); P.append(shareOffer(true)); }
       if (saver && await save(name, blob, video ? 'Loop saved' : 'Picture saved')) { msg.textContent = ''; return; }
       const url = URL.createObjectURL(blob), el = video ? h('video', { id: 'shot', src: url, loop: true, muted: true, autoplay: true, playsinline: true, controls: true }) : h('img', { id: 'shot', src: url, alt: title || 'Your picture' }); c.hidden = true; holder.querySelector(':not(canvas)')?.remove(); holder.append(el); msg.textContent = 'Press and hold, or right-click, the picture to save it.';
     };
-    const still = async () => { redo(); paint(3, ((performance.now() - t0) / 8000) % 1); const blob = await new Promise(r => c.toBlob(r, 'image/png')); deliver(blob, 'personal-universe.png'); };
+    const blobOf = () => { redo(); paint(3, ((performance.now() - t0) / 8000) % 1); return new Promise(r => c.toBlob(r, 'image/png')); };
+    const still = async k => { mode = k; const p = blobOf(); mode = 'asis'; await deliver(await p, 'personal-universe.png'); };
     const redo = () => { holder.querySelector(':not(canvas)')?.remove(); c.hidden = false; msg.textContent = ''; };
     const type = window.MediaRecorder && c.captureStream && ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x));
-    const loop = () => {
+    const loop = (k, then) => {
+      mode = k; const video = b => deliver(b, 'personal-universe-loop.' + (type.includes('mp4') ? 'mp4' : 'webm'), true).then(then);
       redo(); const s = 2, bar = h('progress', { max: 1, value: 0, 'aria-label': 'Recording' }); paint(s, 0); let mr, chunks = [], start = 0, dead = false;
-      try { mr = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); } catch { msg.textContent = 'This browser cannot record a loop. A still picture works.'; return; }
+      try { mr = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); } catch { mode = 'asis'; msg.textContent = 'This browser cannot record a loop. A still picture works.'; return; }
       busyUi(true); msg.replaceChildren('Recording eight seconds. Keep this open.', bar);
       mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-      mr.onstop = () => { rec = null; if (dead) return; busyUi(false); msg.textContent = ''; const mp4 = type.includes('mp4'); deliver(new Blob(chunks, { type: type.split(';')[0] }), 'personal-universe-loop.' + (mp4 ? 'mp4' : 'webm'), true); };
+      mr.onstop = () => { rec = null; mode = 'asis'; if (dead) return; busyUi(false); msg.textContent = ''; video(new Blob(chunks, { type: type.split(';')[0] })); };
       rec = { stop(d) { dead = d; if (mr.state !== 'inactive') mr.stop(); }, frame(ms) { start ||= ms; const k = (ms - start) / 8000; bar.value = Math.min(k, 1); paint(s, Math.min(k, 1)); if (k >= 1) this.stop(false); } }; mr.start();
     };
     const sel = h('select', { id: 'sScope', onchange: e => { scope = e.target.value === '' ? null : +e.target.value; title = names ? called() : ''; ti.value = title; redo(); fit(); } }, h('option', { value: '', text: 'The view I left' }), U.groups.filter(x => x.ids.length > 1).map(x => h('option', { value: String(x.i), text: x.name }))); sel.value = scope ?? '';
     const ti = h('input', { type: 'text', id: 'sTitle', maxlength: 60, placeholder: 'No words', oninput: e => { title = e.target.value; redo(); } }); ti.value = title;
-    close0(); panel('share', 'Keep this moment', [holder, msg, h('div', { class: 'studio', style: 'display:grid;gap:16px' },
-      h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Save picture', onclick: still }), type && h('button', { class: 'btn', text: 'Save 8-second loop', onclick: loop })),
+    // every way out of here asks the same question first
+    const example = () => { const l = U.draw(g, FRAMES[frame][1], FRAMES[frame][2], dprS, 0).find(l => l.kind === 'mem' && l.ref?.id && l.y < FRAMES[frame][2] - 96); const m = l && find(l.ref.id); return m && names ? `“${m.t}” becomes “${themeOf(m)}.” ` : ''; };
+    const picture = pick => { redo(); review(body, { pick, peek: k => { if (!rec) mode = k; }, subs: { hide: 'Only the stars. No words at all.', redact: example() + 'No names, dates or places.', asis: names || title ? 'Exactly what the preview shows.' : 'The preview has no words on it already.' } }); };
+    const words = (pick, href) => review(body, { pick, href, subs: { hide: 'Only the link: ' + message('hide'), redact: message('redact'), asis: message('asis') } });
+    const wrote = (k, app) => { const t = message(k), box = h('textarea', { readonly: true, rows: 4, 'aria-label': 'Your message' }); box.value = t; msg.replaceChildren(h('p', { text: `If ${app} did not open, copy the message and paste it there.` }), box, h('button', { class: 'btn', text: 'Copy message', onclick: () => copy(t, 'Message copied', msg) })); P.scrollTop = 0; };
+    const tiktok = () => picture(k => {
+      const then = () => { msg.append(h('p', { text: type ? 'Once the vertical loop is saved, choose it on TikTok’s upload page. Nothing is posted until you post it.' : 'This browser cannot record a loop, so this is a still picture. TikTok takes pictures in its phone app.' }), h('a', { class: 'btn', id: 'sTik', href: 'https://www.tiktok.com/upload', target: '_blank', rel: 'noopener', text: 'Open TikTok upload' })); P.scrollTop = 0; };
+      frame = 'story'; body.querySelector('[name=shape][value=story]').checked = true; redo(); fit(); type ? loop(k, then) : still(k).then(then);
+    });
+    const native = () => picture(async k => {
+      mode = k; const p = blobOf(); mode = 'asis'; const file = new File([await p], 'personal-universe.png', { type: 'image/png' }), text = message(k), d = navigator.canShare?.({ files: [file], text }) ? { files: [file], text } : { text };
+      try { await navigator.share(d); } catch (e) { if (e?.name !== 'AbortError') msg.textContent = 'The share menu could not open here. Save the picture, then share it from your photos.'; }
+    });
+    // A page inside another page may not open the system share menu, so the button only appears where it can work.
+    const policy = document.permissionsPolicy || document.featurePolicy, canNative = !!navigator.share && (policy?.features?.().includes('web-share') ? policy.allowsFeature('web-share') : self === top);
+    const act = (id, text, d, onclick) => h('button', { class: 'way', id, onclick }, icon(d), h('span', { text }));
+    const body = h('div', { class: 'studio', style: 'display:grid;gap:16px' },
+      h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Save picture', onclick: () => picture(still) }), type && h('button', { class: 'btn', text: 'Save 8-second loop', onclick: () => picture(k => loop(k)) })),
+      h('section', { class: 'ways', 'aria-labelledby': 'waysT' }, h('h3', { id: 'waysT', text: 'Share your universe' }), h('div', {},
+        canNative && act('sNative', 'Share', 'M12 15V3.5M7.8 7.5 12 3.3l4.2 4.2M7 11H5v9.5h14V11h-2', native),
+        act('sTikTok', 'TikTok', 'M13.5 3.5v11.8a3.7 3.7 0 1 1-3.7-3.7M13.5 3.5c.4 2.9 2.3 4.7 5.2 4.9', tiktok),
+        act('sEmail', 'Email', 'M3.5 6h17v12.5h-17zM4 6.5l8 6.5 8-6.5', () => words(k => wrote(k, 'your mail app'), k => `mailto:?subject=${encodeURIComponent('A universe of memories')}&body=${encodeURIComponent(message(k))}`)),
+        act('sSms', 'SMS', 'M4 5h16v11.5h-9L6.5 20v-3.5H4zM8.5 10.8h.01M12 10.8h.01M15.5 10.8h.01', () => words(k => wrote(k, 'your messages app'), k => `sms:?&body=${encodeURIComponent(message(k))}`)),
+        act('sLink', 'Copy link', 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2', () => words(k => copy(message(k), k === 'hide' ? 'Link copied' : 'Link and message copied', msg)))),
+        h('p', { class: 'fine', text: canNative ? 'The link opens a new universe. Your memories are never inside it.' : 'The link opens a new universe. Your memories are never inside it. To send the picture itself, save it first.' })),
       h('fieldset', {}, h('legend', { text: 'Shape' }), h('div', { class: 'chips' }, Object.entries(FRAMES).map(([k, [n]]) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'shape', value: k, checked: k === frame, onchange: () => { frame = k; redo(); fit(); } }), n)))),
       h('label', {}, 'What to frame', sel), h('label', {}, 'Words on the picture', ti),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'sNames', checked: names, onchange: e => { names = e.target.checked; if (names && !title) title = called(); else if (!names && title === called()) title = ''; ti.value = title; redo(); } }), 'Show labels'), h('button', { class: 'link', text: 'Invite a friend', onclick: () => copy(INVITE, 'Invitation copied. Paste it to a friend.', msg) }))]);
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'sNames', checked: names, onchange: e => { names = e.target.checked; if (names && !title) title = called(); else if (!names && title === called()) title = ''; ti.value = title; redo(); } }), 'Show labels'));
+    close0(); panel('share', 'Keep this moment', [msg, body]); seat(); addEventListener('resize', seat);
     document.body.classList.add('studio'); fit(); U.studio(live);
   }
   const close0 = () => { if (open && open !== 'share') { ctl?.abort(); if (open === 'add') hush(); } };
@@ -536,7 +630,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     if (U.flight) return U.land(true);
     if (!U.ok || !memories().length) return toast('Add a memory first, then you can fly through it.');
     if (step >= 0) endTour(); if (!$('intro').hidden) leaveIntro(true); if (open) close(true); shutTones(); stopPlay(); U.time = null;
-    const l = sorted(), n = 12, ids = (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])).map(m => m.id); // a long life is sampled evenly, first and last included
+    const l = set.flyOrder && reordered() ? arranged() : sorted(), n = 12, ids = (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])).map(m => m.id); // oldest first, or down the list someone arranged; a long life is sampled evenly, first and last included
     U.flyby(ids); flyUi(true);
   }
   $('bFly').onclick = flyby; if (U.ok) U.onland = () => flyUi(false); flyUi(false);
@@ -585,13 +679,14 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
 
   const tool = (id, name, fn) => $(id).onclick = () => { if (step >= 0) endTour(); if (!$('intro').hidden) leaveIntro(true); stopPlay(); open === name ? close() : (open === 'share' && close(true), fn()); };
   tool('bList', 'list', listPanel); tool('bRemix', 'remix', () => remix()); tool('bShare', 'share', () => studio(U.ok ? U.focused?.g : null)); tool('bAdd', 'add', () => add());
-  for (const b of document.querySelectorAll('.tool')) { const n = b.querySelector('span').textContent; b.setAttribute('aria-label', n); b.title = n; }
+  for (const b of document.querySelectorAll('.tool')) { const n = b.querySelector('span')?.textContent || 'Share'; b.setAttribute('aria-label', n); b.title = n; }
   if (U.ok) {
     U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); r.id ? card(r.id) : group(r.g); };
     U.onblur = () => { if (open === 'card' || open === 'group') close(true); };
     U.ontouch = () => { if (playing) return; };
   }
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && dropRow) return dropRow(); if (e.key === 'Escape' && ungate?.()) return e.preventDefault();
     if (e.key === 'Escape') { if (open || !$('tones').hidden) e.preventDefault(); if (!$('tones').hidden) { shutTones(); $('bSound').focus(); } else if (open) close(); else if (step >= 0) $('tSkip').click(); else if (!$('intro').hidden) leaveIntro(); }
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || !memories().length || !U.ok || open === 'share') return;
     const d = { n: 1, p: -1 }[e.key.toLowerCase()]; if (d) { const l = sorted(), i = l.findIndex(m => m.id === U.focused?.id); if (!$('intro').hidden) leaveIntro(true); card(l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length].id); }
