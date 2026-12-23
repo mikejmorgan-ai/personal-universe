@@ -16,6 +16,12 @@ Inside a Claude artifact the page also uses the `sample`, `db`, `user`, `downloa
 
 Invitations and star links point at the address in `LINK`, near the guide section of `app.js`. Change it if you host your own copy.
 
+## Sharing
+
+Pictures, loops, messages and star links all pass one question first: hide all labels, redact sensitive info, or share as is. Redacting swaps titles for general themes and removes names, places and exact dates. The link in a message opens a new universe and never holds anyone's memories. The two things that skip the question are the fixed one-line invitation, which holds nothing personal, and the private backup file in Remix.
+
+The system share menu only appears where the browser allows it. Claude artifacts do not, so there people save the picture first. TikTok has no way to receive a video from a web page, so that button saves a vertical loop and links to TikTok's upload page.
+
 ## The files
 
 | File | What it holds |
@@ -34,6 +40,8 @@ Invitations and star links point at the address in `LINK`, near the guide sectio
 Ideas, fixes and new moods are welcome. Open an issue or a pull request. A few things to keep:
 
 - Time is the main structure. Distance from the center always means how long ago.
+- The Memories list can be dragged into any order. That order is only for the list and Flyby, and never changes a date or a distance.
+- Nothing leaves the page without the privacy question.
 - Nothing is saved until the person confirms it.
 - Sound and voice stay off until someone asks for them.
 - A star link holds a title, a date and an optional note, and nothing else. Nothing is sent automatically.
