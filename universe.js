@@ -343,7 +343,7 @@ const U = (() => {
     if (set.names === false && !override) want.splice(0, want.length, ...want.filter(l => l.key === hover)); // labels hidden: only the star under the pointer says its name. Pictures decide for themselves.
     if (!override) for (const l of want) if (l.x > 0 && l.x < view.w) l.x = clamp(l.x, l.w / 2 + 8, view.w - l.w / 2 - 8);
     want.sort((a, b) => a.pri - b.pri); shown = [];
-    for (const l of want) { l.h = l.kind === 'group' ? 24 : 18; const hit = o => Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 8 && Math.abs(o.y - l.y) < (o.h + l.h) / 2 + 2; if (shown.some(hit)) { if (l.alt == null) continue; l.y = l.alt; if (shown.some(hit)) continue; } if (l.x < -80 || l.x > view.w + 80 || !override && (l.y < (view.w < 641 ? 116 : 74) || l.y > view.h - api.floor)) continue; shown.push(l); }
+    for (const l of want) { l.h = l.kind === 'group' ? 24 : 18; const hit = o => Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 8 && Math.abs(o.y - l.y) < (o.h + l.h) / 2 + 2; if (shown.some(hit)) { if (l.alt == null) continue; l.y = l.alt; if (shown.some(hit)) continue; } if (l.x < -80 || l.x > view.w + 80 || !override && (l.y < (view.w < 641 ? 72 : 80) || l.y > view.h - api.floor)) continue; shown.push(l); }
     return shown;
   }
   const box = $('labels'), pool = new Map(); let hover = null;
