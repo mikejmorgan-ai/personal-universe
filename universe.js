@@ -462,6 +462,7 @@ const U = (() => {
     mate(i) { const p = mates[i ?? (hover?.[0] === 'u' ? +hover.slice(1) : -1)]; return p?.scr && p.u.uA.value > .3 ? { i: p.i, name: p.name, x: p.scr[0], y: p.scr[1], r: p.size, stars: p.os.map(o => o.m.t) } : null; }, get mates() { return mates.length; }, floor: 0, load, calm, days, born(id) { if (!calm) births.set(id, clock); },
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
     jump(k) { S.ld = Math.log(home * k); G.ld = Math.log(home); G.yaw = away() - .12; S.yaw = G.yaw - .5; fly(.75); },
+    far() { S.ld = G.ld = toLd(1); G.pitch = S.pitch = .62; G.yaw = away(); S.yaw = G.yaw - .5; fly(.35); }, // the first thing a newcomer sees: the whole life as one galaxy
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },
     now(sp) { focus = null; G.ld = Math.log(view.w < view.h ? 7 : 4.6); G.pitch = .85; fly(sp ?? 1.2); },
     focus(id, sp) { focus = { id }; G.ld = Math.log(innerWidth < 641 ? 40 : 34); G.pitch = clamp(G.pitch, .12, .42); G.yaw = S.yaw + .5; fly(sp ?? 1.7); },
