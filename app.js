@@ -10,14 +10,14 @@
   const $ = id => document.getElementById(id), KEY = 'personal-universe-1', DRAFT = KEY + '-draft';
   const h = (tag, p = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (k === 'style') e.style.cssText = v; else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
   const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
-  const DEF = { name: '', me: '', mood: 'ember', hue: 'life', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false }, tone0: 528, offered: 0, bridgeNo: 0, marked: false, order: [], flyOrder: true, u: 0 };
+  const DEF = { name: '', me: '', mood: 'ember', hue: 'life', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, folk: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false }, tone0: 528, offered: 0, bridgeNo: 0, marked: false, order: [], flyOrder: true, u: 0 };
 
   // ---- saving: this browser first, then the viewer's own private store when there is one
   let own = {}, set = { ...DEF }, uid = null, col = null, sdoc = null, where = 'browser', fresher = true; // fresher: this browser had nothing saved when the page opened
   const num = (v, a, b, d) => Number.isFinite(+v) ? clamp(+v, a, b) : d;
   const first = x => typeof x === 'string' ? x.trim().replace(/\s+/g, ' ').slice(0, 24) : ''; // a first name, or a short label
   const cleanAstro = a => { a = a && typeof a === 'object' ? a : {}; const g = x => Object.hasOwn(SIGNS, String(x)) ? x : ''; const state = ['asked', 'yes', 'no'].includes(a.state) ? a.state : ''; return { state, on: state === 'yes', view: a.view === 'full' ? 'full' : 'soft', sun: g(a.sun), moon: g(a.moon), rising: g(a.rising) }; };
-  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), me: first(s.me), mood: MOODS[s.mood] ? s.mood : 'ember', hue: s.hue === 'mood' || !s.hue && MOODS[s.mood] && s.mood !== 'ember' ? 'mood' : 'life', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), marked: !!s.marked, order: (Array.isArray(s.order) ? s.order : []).filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 1000), flyOrder: s.flyOrder !== false, density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
+  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), me: first(s.me), mood: MOODS[s.mood] ? s.mood : 'ember', hue: s.hue === 'mood' || !s.hue && MOODS[s.mood] && s.mood !== 'ember' ? 'mood' : 'life', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), marked: !!s.marked, order: (Array.isArray(s.order) ? s.order : []).filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 1000), flyOrder: s.flyOrder !== false, folk: s.folk !== false, density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
   const clean = m => { // whatever comes in from a file, a store or Claude leaves here in a known shape
     if (!m || typeof m !== 'object') return null; if (m.del) return { id: String(m.id), del: 1, u: +m.u || 0 };
     const now = new Date().getFullYear(), y = Math.round(+m.y); if (!(y >= 1880 && y <= now) || !String(m.t || '').trim()) return null;
@@ -71,7 +71,7 @@
     const n = Object.values(own).filter(m => !m.del).length;
     $('uname').textContent = set.name || 'Personal Universe';
     $('status').textContent = !n ? (set.noEx ? 'An empty sky' : gift ? 'A star for you' : 'A demo life') : `${n === 1 ? '1 memory' : n + ' memories'}, saved ${where === 'account' ? 'privately' : 'in this browser'}`;
-    document.body.classList.toggle('exploring', $('intro').hidden && U.ok); // the title belongs to the welcome; the Memories panel repeats this line
+    document.body.classList.toggle('opening', !$('intro').hidden); if (U.ok) U.stage = !$('intro').hidden;
     const l = $('lStatus'); if (l) l.textContent = stateLine();
   }
   function theme() { const m = MOODS[set.mood], r = document.documentElement.style; for (const [k, v] of Object.entries({ deep: m.deep, panel: m.panel, ink: m.ink, soft: m.soft, accent: m.accent, on: m.on })) r.setProperty('--' + k, v); }
@@ -90,7 +90,7 @@
     P.classList.remove('talk'); P.hidden = false; P.scrollTop = same && keep ? y : 0; document.body.classList.add('sheet'); $('empty').hidden = true; shift(); if (!keep) $('pTitle').focus({ preventScroll: true });
   }
   function close(stay) { dropRow?.(); if (open === 'share') endStudio(); if (open === 'add') hush(); open = null; P.hidden = true; P.replaceChildren(); document.body.classList.remove('sheet'); $('empty').hidden = memories().length > 0 || !$('intro').hidden; shift(); if (!stay && U.ok && U.focused) U.overview(); if (back?.isConnected) back.focus({ preventScroll: true }); }
-  function shift() { for (const [id, n] of [['bList', 'list'], ['bRemix', 'remix'], ['bShare', 'share'], ['bAdd', 'add']]) $(id).setAttribute('aria-expanded', String(open === n && !P.hidden)); if (!U.ok) return; const p = P.hidden || document.body.classList.contains('touring') && innerWidth < 641 ? null : P.getBoundingClientRect(); const low = innerWidth <= 640, intro = !$('intro').hidden; U.floor = p && low ? 0 : intro || !$('empty').hidden ? innerHeight * .42 : step >= 0 ? 330 : 165; U.offset(p && !low ? 200 : 0, p && low ? innerHeight * .29 : intro || step >= 0 ? innerHeight * .13 : innerHeight * .06); }
+  function shift() { for (const [id, n] of [['bList', 'list'], ['bRemix', 'remix'], ['bShare', 'share'], ['bAdd', 'add']]) $(id).setAttribute('aria-expanded', String(open === n && !P.hidden)); if (!U.ok) return; const p = P.hidden || document.body.classList.contains('touring') && innerWidth < 641 ? null : P.getBoundingClientRect(); const low = innerWidth <= 640, intro = !$('intro').hidden; U.floor = p && low ? 0 : intro || !$('empty').hidden ? innerHeight * .42 : step >= 0 ? 330 : 165; U.offset(p && !low ? 200 : 0, p && low ? innerHeight * .29 : intro ? innerHeight * (gift ? .3 : .17) : step >= 0 ? innerHeight * .13 : innerHeight * .06); }
 
   // painted stand-in for a photo, unique to each memory
   function art(m) {
@@ -125,7 +125,7 @@
       h('button', { class: 'photo', 'aria-label': m.photo ? 'Change the photo' : 'Add a photo', onclick: () => photo(m.id) }, m.photo ? h('img', { src: m.photo, alt: 'Photo for ' + m.t }) : art(m), h('span', { text: m.photo ? 'Change photo' : 'Add a photo' })),
       m.s && h('p', { class: 'story', text: m.s }), refl, ask,
       (m.from || m.sent) && joined(m),
-      h('div', { class: 'chips' }, TYPES[m.type] && h('span', { class: 'chip' }, dotOf(m), `${m.type}-type, ${TYPES[m.type][2]}`), h('span', { class: 'chip' }, dot(m.feel), cap(m.feel)), m.who.map(w => h('span', { class: 'chip', text: w })), (m.tags || []).map(w => h('span', { class: 'chip tag', text: w })), signChip(m)),
+      h('div', { class: 'chips' }, TYPES[m.type] && h('span', { class: 'chip' }, dotOf(m), `${m.type}-type, ${TYPES[m.type][2]}`), h('span', { class: 'chip' }, dot(m.feel), cap(m.feel)), m.who.map(w => U.ok && U.folk.some(p => p.key === low(w)) ? h('button', { class: 'chip', 'aria-label': `See ${w}’s star`, text: w, onclick: () => person(low(w)) }) : h('span', { class: 'chip', text: w })), (m.tags || []).map(w => h('span', { class: 'chip tag', text: w })), signChip(m)),
       fresh === id && h('button', { class: 'btn main', text: `Tell ${G()} another`, onclick: () => add() }),
       h('div', { class: 'row' }, h('button', { class: 'btn', text: 'Earlier', disabled: i <= 0, onclick: () => card(list[i - 1].id) }), h('button', { class: 'btn', text: 'Later', disabled: i >= list.length - 1, onclick: () => card(list[i + 1].id) })),
       h('div', { class: 'foot' }, g && g.ids.length > 1 && h('button', { class: 'link', text: 'See its constellation', onclick: () => group(g.i) }), !m.ex && !m.from && h('button', { class: 'link', text: 'Send this star', onclick: () => sendStar(m) }), h('button', { class: 'link', text: 'Edit', onclick: () => form(m) }), h('button', { class: 'link', text: 'Remove', onclick: () => remove(m) })),
@@ -144,6 +144,14 @@
       h('p', { class: 'refl', text: `It begins with “${a.t}” and, for now, ends with “${z.t}.”` }),
       rows(ms), h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Keep this constellation', onclick: () => studio(i) })),
     ]);
+  }
+  // someone who shares these memories
+  const together = p => { const ys = p.ids.map(find).filter(Boolean).map(m => m.y), a = Math.min(...ys), b = Math.max(...ys); return `${ys.length === 1 ? 'One memory' : ys.length + ' memories'} together, ${a === b ? 'from ' + a : `${a} to ${b}`}`; };
+  function person(key) {
+    const p = U.folk.find(p => p.key === key); if (!p) return; U.focusPerson(key); const ms = p.ids.map(find).filter(Boolean).sort((a, b) => yearOf(a) - yearOf(b));
+    panel('person', p.name, [h('p', { class: 'soft', text: together(p) }), h('p', { class: 'refl', text: ms.length > 1 ? `It begins with “${ms[0].t}” and, for now, ends with “${ms.at(-1).t}.”` : `One moment you share, so far.` }), rows(ms),
+      h('p', { class: 'fine', text: 'Each person you name in a memory gets a star, joined by a thread to every moment you share.' }),
+      ms.some(m => !m.ex) && h('div', { class: 'row' }, h('button', { class: 'btn main', id: 'pAdd', text: `Add a memory with ${p.name}`, onclick: () => { if (sample === null) { form(); const f = $('fWho'); if (!f.value) { f.value = p.name; f.dispatchEvent(new Event('input')); } } else { if (!chat.box) { chat.box = `With ${p.name}: `; saveChat(); } add(); } } }))]);
   }
   const rows = ms => h('div', { class: 'list' }, ms.map(m => h('button', { onclick: () => card(m.id) }, dotOf(m), h('b', { text: m.t }), h('small', { text: m.y }))));
   function remove(m) {
@@ -250,7 +258,7 @@
       h('form', { style: 'display:grid;gap:16px', onsubmit: save, novalidate: true },
         field('Title', title), h('fieldset', {}, h('legend', { text: 'When did it happen?' }), h('div', { class: 'three' }, year, mon, day), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fApprox', checked: !!draft.approx, onchange: e => { draft.approx = e.target.checked; saveDraft(); } }), 'I’m not sure of the date')),
         field('What happened', story),
-        h('fieldset', {}, h('legend', { text: 'How it feels now' }), h('div', { class: 'chips' }, FEEL.map(f => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'feel', value: f, checked: draft.feel === f, onchange: () => { draft.feel = f; saveDraft(); } }), dot(f), f[0].toUpperCase() + f.slice(1))))),
+        h('fieldset', {}, h('legend', { text: 'How it feels now' }), h('p', { class: 'fine', text: 'This sets the star’s color and how high it sits. Joy rises, peace rests on the horizon, grief lies deeper.' }), h('div', { class: 'chips' }, FEEL.map(f => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'feel', value: f, checked: draft.feel === f, onchange: () => { draft.feel = f; saveDraft(); } }), dot(f), f[0].toUpperCase() + f.slice(1))))),
         field('People in it', who), field('Where', place),
         h('button', { type: 'button', class: 'photo', id: 'fPhoto', style: 'aspect-ratio:auto;height:' + (draft.photo ? '150px' : '54px'), onclick: () => { $('fPhoto').style.height = '150px'; photo('draft'); } }, draft.photo && h('img', { src: draft.photo, alt: 'Chosen photo' }), h('span', { text: draft.photo ? 'Change photo' : 'Add a photo' })),
         clear, err, h('button', { class: 'btn main', type: 'submit', text: m ? 'Save changes' : 'Place this star' })),
@@ -260,8 +268,8 @@
   // ---- the guide: a name, a voice, and a light hand
   // Where invitations and star links point. Inside Claude the page sits in a frame whose own address opens for nobody, so there it is the artifact.
   const HOSTED = self === top && /^https?:$/.test(location.protocol), LINK = SITE_URL || (HOSTED ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://claude.ai/artifact/V4sE3iGU57DLf1CDAEGBPg');
-  const G = () => set.guide.name || 'Claude', known = () => set.seen && (set.guide.name || set.guide.skip);
-  let tts = null, talking = false, naming = false;
+  const G = () => set.guide.name || 'Claude', known = () => set.seen;
+  let tts = null, talking = false, naming = false, hail = '';
   const plainVoice = () => tts === null && window.speechSynthesis && window.SpeechSynthesisUtterance;
   const canSpeak = () => !!(tts || plainVoice());
   function talkingNow(on) { talking = on; $('bQuiet').hidden = !on; Sound.duck(on); }
@@ -277,29 +285,44 @@
   }
   window.speechSynthesis?.getVoices(); // asks early, since the list arrives late
   function quiet() { const f = spoken; spoken = mouth = null; tts && tts.stop().catch(() => {}); if (window.speechSynthesis) speechSynthesis.cancel(); talkingNow(false); f?.(); }
-  function voiceUi() { if (!$('intro').hidden) welcome(); if (!$('tones').hidden) tones(); }
+  function voiceUi() { if ($('meet')) meet(then, true); if (!$('tones').hidden) tones(); }
   function setVoice(on, line) { set.guide = { ...set.guide, voice: on }; putSet(); if (on) speak(line); else quiet(); }
   $('bQuiet').onclick = quiet;
 
   const HI = ['Hi... welcome to your Personal Universe.', 'I’m your personal guide. What would you like to call me?'], READY = 'whenever you’re ready, we can begin mapping the moments that have shaped your life.';
   const readyLine = () => set.guide.name ? `I’m ${set.guide.name}. W${READY.slice(1)}` : 'W' + READY.slice(1);
+  // The first screen: the galaxy, one line, and two ways in. Everything else waits until someone goes further.
   function welcome() {
-    const named = set.guide.name || set.guide.skip, hear = line => canSpeak() && h('button', { class: 'link', id: 'iHear', text: set.guide.voice ? 'Say it again' : 'Hear your guide', onclick: () => setVoice(true, line) });
-    const gifted = gift && h('div', { class: 'gift' }, h('p', { class: 'soft', text: 'Someone sent you a star' }), h('p', { class: 'refl', text: `“${gift.t}”` }), h('p', { class: 'soft', text: dateOf(gift) }), gift.s && h('p', { text: gift.s }), sender(gift));
-    if (!named) {
-      const pick = name => { const n = String(name).trim().replace(/\s+/g, ' ').slice(0, 24); if (!n) return $('iName')?.focus(); keepGift(); set.guide = { ...set.guide, name: n, skip: false }; naming = false; putSet(); refresh(); welcome(); speak(readyLine()); $('iTell')?.focus({ preventScroll: true }); };
-      const box = naming && h('input', { type: 'text', id: 'iName', maxlength: 24, placeholder: 'A name you like', 'aria-label': 'Your guide’s name', autocomplete: 'off' });
-      $('intro').replaceChildren(...[gifted, h('h1', { text: HI[0] }), h('p', { text: HI[1] }),
-        naming ? h('form', { class: 'row', onsubmit: e => { e.preventDefault(); pick(box.value); } }, box, h('button', { class: 'btn main', type: 'submit', text: 'That’s your name' }), h('button', { class: 'btn', type: 'button', text: 'Back', onclick: () => { naming = false; welcome(); } }))
-          : h('div', { class: 'row' }, ['Nova', 'Lumen', 'Echo'].map(n => h('button', { class: 'btn main', text: n, onclick: () => pick(n) })), h('button', { class: 'btn', id: 'iOwn', text: 'I’ll choose a name', onclick: () => { naming = true; welcome(); $('iName').focus(); } })),
-        h('div', { class: 'row' }, hear(HI.join(' ')), h('button', { class: 'link', id: 'iSkip', text: 'Skip for now', onclick: () => { keepGift(); set.guide = { ...set.guide, skip: true }; putSet(); refresh(); welcome(); } })),
-        !set.noEx && !gift && h('small', { text: 'The stars you see are a demo, an invented life. Yours start private.' })].filter(Boolean));
-    } else {
-      const line = readyLine(), cut = line.indexOf('. ') + 1;
-      $('intro').replaceChildren(...[gifted, h('h1', { text: set.guide.name ? line.slice(0, cut) : 'Every memory is a star' }), h('p', { text: set.guide.name ? line.slice(cut + 1) : line }),
-        h('div', { class: 'row' }, h('button', { class: 'btn main', id: 'iTell', text: 'Share a memory', onclick: () => add() }), h('button', { class: 'btn', id: 'iTour', text: 'Show me around', onclick: () => tour(0) }), h('button', { class: 'btn', id: 'iFree', text: 'Explore on my own', onclick: () => leaveIntro() })),
-        hear(line), !set.noEx && !gift && h('small', { text: 'These ten stars are a demo. Clear them whenever you like, under Memories.' })].filter(Boolean));
-    }
+    const enter = (id, text, main, fn) => h('button', { class: 'btn' + (main ? ' main' : ''), id, text, onclick: fn });
+    $('intro').replaceChildren(...(gift ? [
+      h('h1', { text: 'Someone sent you a star' }),
+      h('div', { class: 'gift' }, h('p', { class: 'refl', text: `“${gift.t}”` }), h('p', { class: 'soft', text: dateOf(gift) }), gift.s && h('p', { text: gift.s }), sender(gift)),
+      h('div', { class: 'row' }, enter('iKeep', 'Place it in my sky', true, () => leaveIntro()), enter('iTell', 'Add a memory of my own', false, () => add())),
+      h('small', { text: 'It starts a universe of your own, private to you.' }),
+    ] : [
+      h('h1', { text: 'Your life, as a living galaxy' }),
+      h('p', { text: 'Every memory becomes a star, joined to the people you shared it with.' }),
+      h('div', { class: 'row' }, memories().length > 0 && enter('iWatch', 'Watch the flyby', true, watch), enter('iTell', 'Add your first memory', !memories().length, () => add())),
+      h('small', {}, !set.noEx && 'You’re looking at a demo life. Your own memories stay private. ', h('button', { class: 'link', id: 'iFree', text: 'Look around first', onclick: () => leaveIntro() })),
+    ]));
+  }
+  // A newcomer's first flyby clears the controls away, then asks for a memory of their own.
+  function watch() { flyby(7); if (!U.flight) return; document.body.classList.add('cinema'); toast('Press anywhere to stop'); }
+  function curtain() {
+    if (!document.body.classList.contains('cinema')) return; document.body.classList.remove('cinema');
+    if (!real().length) setTimeout(() => !open && step < 0 && toast('That was a demo life. Yours starts with one memory.', 'Add a memory', () => add()), 700);
+  }
+  // Naming the guide waits for the first time someone goes to talk with it.
+  let then = null; const unmet = () => !set.guide.name && !set.guide.skip && !chat.msgs.length;
+  function meet(fn, keep) {
+    then = fn; const on = (g, says) => { set.guide = { ...set.guide, ...g }; naming = false; putSet(); talkUi(); hail = says ? readyLine() + ' ' : ''; const f = then; then = null; f(); if (says) speak(readyLine()); };
+    const pick = n => { n = String(n).trim().replace(/\s+/g, ' ').slice(0, 24); n ? on({ name: n, skip: false }, true) : $('iName')?.focus(); }, again = x => { naming = x; meet(then, true); };
+    const box = naming && h('input', { type: 'text', id: 'iName', maxlength: 24, placeholder: 'A name you like', 'aria-label': 'Your guide’s name', autocomplete: 'off' });
+    panel('add', 'Meet your guide', [h('p', { class: 'refl', id: 'meet', text: HI[0] }), h('p', { text: HI[1] }),
+      naming ? h('form', { class: 'row', onsubmit: e => { e.preventDefault(); pick(box.value); } }, box, h('button', { class: 'btn main', type: 'submit', text: 'That’s your name' }), h('button', { class: 'btn', type: 'button', text: 'Back', onclick: () => again(false) }))
+        : h('div', { class: 'row' }, ['Nova', 'Lumen', 'Echo'].map(n => h('button', { class: 'btn main', text: n, onclick: () => pick(n) })), h('button', { class: 'btn', id: 'iOwn', text: 'I’ll choose a name', onclick: () => { again(true); $('iName').focus(); } })),
+      h('div', { class: 'foot' }, canSpeak() && h('button', { class: 'link', id: 'iHear', text: set.guide.voice ? 'Say it again' : 'Hear your guide', onclick: () => setVoice(true, HI.join(' ')) }), h('button', { class: 'link', id: 'iSkip', text: 'Skip for now', onclick: () => on({ skip: true }) })),
+      h('p', { class: 'fine', text: 'Your guide is Claude, an AI. You can rename it any time under Remix.' })], keep);
   }
 
   // ---- ambient sound
@@ -458,7 +481,7 @@
     if (s === '#report' && byKey) { $('intro').hidden = true; refresh(); listPanel(); $('bBug').click(); return true; }
     const g = unpack(s); if (!g || g.id in own || dropped.has(g.id)) return false;
     if (real().length || Object.values(own).some(m => !m.del) || known()) { giftPanel(g); return true; }
-    gift = g; naming = false; $('intro').hidden = false; refresh(); welcome(); return true;
+    gift = g; $('intro').hidden = false; refresh(); welcome(); return true;
   }
   const sender = g => { const f = h('input', { type: 'text', id: 'gBy', maxlength: 24, placeholder: 'Their first name', autocomplete: 'off', oninput: e => { g.by = first(e.target.value); } }); f.value = g.by || ''; return h('label', {}, 'Who sent it?', f); };
   function giftPanel(g) {
@@ -479,7 +502,7 @@
   const saveChat = () => { chat.msgs = chat.msgs.slice(-40); try { sessionStorage.setItem(CHAT, JSON.stringify(chat)); } catch {} };
   const keptWhere = () => where === 'account' ? 'Your stars are saved in your own private space.' : 'Your stars are saved in this browser only.';
   const starting = () => !set.noEx && h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fClear', checked: wipeEx, onchange: e => { wipeEx = e.target.checked; } }), 'Clear the example stars');
-  function add(stay) { if (live) return talk(true); fresh = null; if (sample === null) return form(null, null, stay); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused && !stay) U.overview(); talk(); }
+  function add(stay) { if (live) return talk(true); fresh = null; if (sample === null) return form(null, null, stay); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused && !stay) U.overview(); unmet() ? meet(() => talk()) : talk(); }
   function talkUi() { const b = $('dTalk'), n = `Talk to ${G()}`; b.hidden = sample === null; b.dataset.tip = n; b.setAttribute('aria-label', n); $('talkIcon').setAttribute('d', ear ? MIC : 'M4 5h16v11.5h-9L6.5 20v-3.5H4z'); }
   const MIC = 'M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3';
 
@@ -644,7 +667,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   const confirmBar = () => chat.stars.length ? [starting(), h('button', { class: 'btn main', id: 'confirm', disabled: !!wait, text: chat.stars.length === 1 ? 'Add this star to my universe' : `Add these ${chat.stars.length} stars to my universe`, onclick: addStars })].filter(Boolean) : [];
 
   function talk(ask) {
-    const act = h('div', { class: 'act' }), log = h('div', { role: 'log', 'aria-live': 'polite', class: 'msgs' }, h('p', { class: 'says', text: HELLO })), extra = h('div', { class: 'extra' }), scroll = h('div', { class: 'log' }, log, extra);
+    const act = h('div', { class: 'act' }), log = h('div', { role: 'log', 'aria-live': 'polite', class: 'msgs' }, h('p', { class: 'says', text: hail + HELLO })), extra = h('div', { class: 'extra' }), scroll = h('div', { class: 'log' }, log, extra);
     const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: ask ? 'Tell me a memory, or ask me something…' : 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); if (live) clearTimeout(live.timer); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
     const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => live ? endLive() : begin() }, icon(MIC));
     const pic = h('button', { class: 'btn round', type: 'button', 'aria-label': 'Attach a photo', onclick: () => photo('chat') }), hint = h('p', { class: 'guess', 'aria-hidden': 'true' });
@@ -697,7 +720,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
       pickOne('Reflections sound', TONES, 'tone'), pickOne('Group stars by', set.astro.on ? GROUPS : Object.fromEntries(Object.entries(GROUPS).filter(([k]) => k !== 'sign')), 'group'),
       set.astro.on && zodiac(upd),
       h('label', {}, 'Your first name', me), h('label', {}, 'Name of this universe', name), h('label', {}, 'Name of your guide', guideName),
-      h('div', {}, check('Show labels', 'names'), check('Show rings of years', 'rings'), check('Drift slowly on its own', 'motion')),
+      h('div', {}, check('Show labels', 'names'), check('Show people as stars', 'folk'), check('Show rings of years', 'rings'), check('Drift slowly on its own', 'motion')),
       h('div', { class: 'foot' }, saver && h('button', { class: 'link', text: 'Back up to a file', onclick: () => save('personal-universe-backup.json', JSON.stringify({ kind: KEY, set, own: Object.values(own).filter(m => !m.del) }, null, 1), 'Backup saved') }), h('button', { class: 'link', text: 'Restore a backup', onclick: () => { $('restore').value = ''; $('restore').click(); } }), h('button', { class: 'link', text: 'Reset the look', onclick: () => { set = { ...DEF, astro: set.astro, guide: set.guide, tone0: set.tone0, offered: set.offered, bridgeNo: set.bridgeNo, marked: set.marked, order: set.order, flyOrder: set.flyOrder, noEx: set.noEx, seen: set.seen, name: set.name, me: set.me }; upd(); } })),
     ], keep);
   }
@@ -786,7 +809,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   // ---- dock: the scale and the years
   const STOPS = ['Now', 'Days', 'Years', 'Decades', 'Lifetime', 'Cosmos'];
   $('stops').append(...STOPS.map((n, i) => h('button', { text: n, onclick: () => { stopPlay(); if (U.focused) close(); if (i === 0) U.now(1.3); else U.setScale(i / 5, 1.4); } })));
-  $('scale').oninput = e => { stopPlay(); if (U.focused && e.target.value > 300 && (open === 'card' || open === 'group')) close(true); U.setScale(e.target.value / 1000); };
+  $('scale').oninput = e => { stopPlay(); if (U.focused && e.target.value > 300 && (['card', 'group', 'person'].includes(open))) close(true); U.setScale(e.target.value / 1000); };
   function ticks() { if (!U.ok) return; const a = U.first - 1, b = nowYear(); $('ticks').replaceChildren(...memories().map(m => h('i', { style: `left:calc(10px + (100% - 20px)*${((yearOf(m) - a) / (b - a)).toFixed(4)});background:${U.colorOf(m)}` }))); }
   const span0 = () => [U.first - 1, nowYear()];
   $('time').oninput = e => { stopPlay(); const [a, b] = span0(); U.time = +e.target.value >= 1000 ? null : mix(a, b, e.target.value / 1000); };
@@ -796,14 +819,15 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   $('play').onclick = () => { if (playing) return stopPlay(); if (!memories().length) return; if (open) close(true); const [a, b] = span0(); if (U.time == null) { U.time = a; } lit = new Set(memories().filter(m => yearOf(m) < U.time).map(m => m.id)); playing = { a, b, line: '' }; playIcon(true); U.overview(.5); };
   // ---- flyby: a slow drift from the far view to now. Any touch, scroll or key hands the camera back.
   const flyUi = on => { $('bFly').dataset.tip = on ? 'Stop flyby' : 'Flyby'; $('bFly').classList.toggle('on', on); $('bFly').setAttribute('aria-label', on ? 'Stop the flyby' : 'Flyby, a slow tour of this universe'); document.body.classList.toggle('flying', on); };
-  function flyby() {
+  function flyby(n = 12) {
     if (U.flight) return U.land(true);
     if (!U.ok || !memories().length) return toast('Add a memory first, then you can fly through it.');
     if (step >= 0) endTour(); if (!$('intro').hidden) leaveIntro(true); if (open) close(true); shutTones(); stopPlay(); U.time = null;
-    const l = set.flyOrder && reordered() ? arranged() : sorted(), n = 12, ids = (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])).map(m => m.id); // oldest first, or down the list someone arranged; a long life is sampled evenly, first and last included
+    const l = set.flyOrder && reordered() ? arranged() : sorted(), ids = (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))])).map(m => m.id); // oldest first, or down the list someone arranged; a long life is sampled evenly, first and last included
+    const p = U.folk[0], i = p?.ids.length > 1 ? ids.findIndex((id, j) => p.ids.includes(id) && ids.slice(0, j).some(x => p.ids.includes(x))) : -1; if (i >= 0) ids.splice(i + 1, 0, { p: p.key }); // after the second moment shared with the person closest to you, a stop at their star
     U.flyby(ids); flyUi(true);
   }
-  $('bFly').onclick = flyby; if (U.ok) U.onland = () => flyUi(false); flyUi(false);
+  $('bFly').onclick = () => flyby(); if (U.ok) U.onland = () => { flyUi(false); curtain(); }; flyUi(false);
   let spare = false; // the press that ends a flyby does nothing else in the sky
   const handBack = e => { if (e.type === 'pointerdown') spare = false; if (!U.flight || e.type !== 'wheel' && !/^(Escape|Arrow)/.test(e.key) && e.target.closest?.('#bFly') || /^(Tab|Shift|Control|Alt|Meta)$/.test(e.key)) return; U.land(true); if (e.type === 'pointerdown') spare = e.target === $('sky'); };
   for (const t of ['pointerdown', 'wheel', 'keydown']) addEventListener(t, handBack, { capture: true, passive: true });
@@ -828,8 +852,8 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     const yr = T == null ? 'Now' : String(Math.floor(T)), f = U.focused;
     let big, line;
     const at = U.flight;
-    if (at) { const m = at.id && find(at.id); big = m ? m.t : at.now ? 'Now' : 'Your whole galaxy'; line = m ? `${dateOf(m)}, ${agoOf(m)} ago` : at.now ? 'Everything led here.' : 'Scroll or pinch to come back out here any time.'; }
-    else if (playing) { big = playing.line || 'The beginning'; line = yr; } else if (f?.id) { const m = find(f.id); big = m?.t; line = m && agoOf(m) + ' from the center'; } else if (f) { big = U.groups[f.g]?.name; line = 'A constellation'; }
+    if (at) { const m = at.id && find(at.id), p = at.p && U.folk.find(p => p.key === at.p); big = m ? m.t : p ? p.name : at.now ? 'Now' : 'Your whole galaxy'; line = m ? `${dateOf(m)}, ${agoOf(m)} ago` : p ? together(p) : at.now ? 'Everything led here.' : 'Scroll or pinch to come back out here any time.'; }
+    else if (playing) { big = playing.line || 'The beginning'; line = yr; } else if (f?.id) { const m = find(f.id); big = m?.t; line = m && agoOf(m) + ' from the center'; } else if (f?.p) { const p = U.folk.find(p => p.key === f.p); big = p?.name; line = p && together(p); } else if (f) { big = U.groups[f.g]?.name; line = 'A constellation'; }
     else { big = s > .97 ? '13.8 billion years' : span(U.yearsAt(s)); line = LINES.find(l => s <= l[0])[1]; }
     const key = big + line + yr + Math.round(s * 5); if (key !== lastRead) { lastRead = key; $('rScale').textContent = big; $('rLine').textContent = line; $('year').textContent = yr; [...$('stops').children].forEach((x, i) => { x.className = !f && Math.round(s * 5) === i ? 'on' : ''; }); $('scale').setAttribute('aria-valuetext', big); $('time').setAttribute('aria-valuetext', yr); }
   };
@@ -840,8 +864,9 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   $('source').hidden = !REPO; if (REPO) $('source').href = REPO;
   const TOUR = [
     ['This is now. The rings around it are today’s real seconds, hours and days, and one light is moving.', () => U.now(1)],
-    ['Pull back and years pass. Each star is a memory, and each ring marks how long ago. People and places draw the stars into constellations.', () => U.overview(.9)],
+    ['Pull back and years pass. Each star is a memory. Farther out is longer ago, and brighter feelings sit higher in the sky.', () => U.overview(.9)],
     ['Press a star to fly to it. The small lights orbiting it are the people who were there.', () => { const m = eldest(); if (m) card(m.id); }],
+    ['People get a star too, with a thread to every memory you share.', () => { const p = U.folk[0]; p ? person(p.key) : U.overview(1); }],
     ['Keep going and your whole life becomes one galaxy among the rest.', () => { close(true); U.setScale(.985, .8); }],
     ['Drag to orbit, scroll or pinch to zoom, and press play to watch a life unfold. Now tell me about a moment of your own.', () => U.overview(1)],
   ];
@@ -861,10 +886,10 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   const near = fn => () => { if (step >= 0) endTour(); if (open === 'share') close(true); stopPlay(); fn(); };
   $('lvEnd').onclick = () => endLive();
   $('dAdd').onclick = near(() => add(true));
-  $('dTalk').onclick = near(() => { if (live) return open === 'add' ? endLive() : talk(true); if (open !== 'add' || !$('mic')) { hush(); talk(true); } begin(); });
+  $('dTalk').onclick = near(() => { if (live) return open === 'add' ? endLive() : talk(true); const go = () => { if (open !== 'add' || !$('mic')) { hush(); talk(true); } begin(); }; unmet() ? meet(go) : go(); });
   if (U.ok) {
-    U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); if (r.mate != null) { held2 = { i: r.mate, t: performance.now() + 5000 }; return; } r.id ? card(r.id) : group(r.g); };
-    U.onblur = () => { if (open === 'card' || open === 'group') close(true); };
+    U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (['card', 'group', 'person'].includes(open)) close(); return; } stopPlay(); if (r.mate != null) { held2 = { i: r.mate, t: performance.now() + 5000 }; return; } r.id ? card(r.id) : r.person ? person(r.person) : group(r.g); };
+    U.onblur = () => { if (['card', 'group', 'person'].includes(open)) close(true); };
     U.ontouch = () => { if (playing) return; };
   }
   addEventListener('keydown', e => {
@@ -879,10 +904,8 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   // ---- go
   if (!U.ok) { $('fail').hidden = false; $('intro').hidden = true; for (const k of ['overview', 'focus', 'now', 'setScale']) U[k] = () => {}; U.groups = []; theme(); status(); }
   else { if (known()) $('intro').hidden = true; if (!arrive(location.hash)) { refresh(); if (known()) set.guide.name && setTimeout(() => $('toast').hidden && toast(`Welcome back. ${set.guide.name} is here whenever you’re ready.`), 1800); else welcome(); } U.start();
-    if (!$('intro').hidden && !gift && !matchMedia('(prefers-reduced-motion: reduce)').matches && memories().some(m => m.ex)) { // a newcomer opens on the galaxy, then falls slowly into it
-      U.far(); let still = true; const stay = () => { still = false; }; for (const t of ['pointerdown', 'wheel', 'keydown']) addEventListener(t, stay, { once: true, capture: true, passive: true });
-      setTimeout(() => still && !$('intro').hidden && U.overview(.55), 3600);
-    } else U.jump(.5); }
+    if (!$('intro').hidden) { U.far(); addEventListener('wheel', () => $('intro').hidden || leaveIntro(true), { once: true, passive: true }); } // a newcomer opens on the galaxy, and scrolling falls into it
+    else U.jump(.5); }
   toneUi();
   if (window.claude?.use) {
     connect();

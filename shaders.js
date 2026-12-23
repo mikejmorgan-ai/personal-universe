@@ -97,6 +97,10 @@ void main(){float r=length(v);if(r>1.)discard;float a=atan(v.y,v.x);
  gl_FragColor=vec4(c*uA*smoothstep(1.,.6,r),1.);}`,
   moteF: `varying vec2 v;uniform vec3 uC;uniform float uA;void main(){float r=length(v);if(r>1.)discard;
  gl_FragColor=vec4((uC*exp(-r*4.5)*.8+vec3(1.)*exp(-r*r*60.))*uA*smoothstep(1.,.7,r),1.);}`,
+  // A person: a round, steady glow with one thin ring, so it never reads as a memory.
+  folkF: `varying vec2 v;uniform vec3 uC;uniform float uA,uT,uK;void main(){float r=length(v);if(r>1.)discard;
+ float ring=exp(-pow((r-.52)*30.,2.))*(.62+.3*sin(atan(v.y,v.x)+uT*.5+uK*6.));
+ gl_FragColor=vec4((uC*(exp(-r*5.)*.95+ring+exp(-r*r*5.)*.16)+vec3(1.)*exp(-r*r*70.)*1.1)*uA*smoothstep(1.,.75,r),1.);}`,
   cloudF: `varying vec2 v;uniform sampler2D map;uniform vec3 uC;uniform float uA,uK;void main(){float r=length(v);if(r>1.)discard;
  float c=cos(uK),s=sin(uK);vec2 p=mat2(c,-s,s,c)*v;float n=texture2D(map,p*.42+uK*.37).r;float f=smoothstep(1.,.05,r);
  gl_FragColor=vec4(uC*smoothstep(.3,.85,n*f+.12*f)*f*uA,1.);}`,

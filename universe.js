@@ -114,7 +114,7 @@ const U = (() => {
   function grow(now) { // eases toward what the memories visible at this moment call for, so replaying a life grows the galaxy too
     let n = 0; for (const o of stars.values()) n += o.life; life.n = n;
     const rich = n <= 5 ? .06 + .045 * n : n <= 15 ? .285 + .035 * (n - 5) : mix(.72, 1, 1 - Math.exp(-(n - 15) / 18)), form = smooth(4, 15, n) * mix(.3, 1, smooth(.1, .75, life.tight)), k = now && !homeU.uA.value || calm ? 1 : .03;
-    for (const [q, v] of [[homeU.uRich, rich], [homeU.uForm, form], [homeU.uTight, life.tight]]) q.value += (v - q.value) * k;
+    for (const [q, v] of [[homeU.uRich, stageOn ? 1 : rich], [homeU.uForm, stageOn ? 1 : form], [homeU.uTight, stageOn ? Math.max(life.tight, .7) : life.tight]]) q.value += (v - q.value) * k;
     [homeU.uC, homeU.uC1, homeU.uC2].forEach((q, i) => q.value.lerp(P0.set(...life.cols[i]), k));
   }
   const P0 = new V3();
@@ -153,6 +153,7 @@ const U = (() => {
     }
     const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   })();
+  let folk = []; // folk: the people in these memories, each with a star of their own
   let clouds = [], ports = [], beat = 0, beating = false; // ports: other universes joined to this one; beat: the pulse while sound plays
 
   // ---- the clock around now: seconds, hours, days of the year
@@ -204,9 +205,10 @@ const U = (() => {
     const N = groups.length;
     for (const g of groups) {
       const slot = 6.2832 / Math.max(N, 1), J = g.con ? Math.min(.78, slot * .4) : Math.min(.5, slot * .34); // named constellations open a little wider
-      g.ids.forEach((id, k) => {
-        const m = list.find(x => x.id === id), r = rng(hash(id)), o = { m, g, y0: yearOf(m), pos: new V3(), motes: [], life: 1, flash: 0, sc: new V3(), key: r() };
-        o.base = g.i * slot + (g.ids.length > 1 ? (k % 2 ? 1 : -1) * J * (.45 + .55 * r()) : 0); o.h = (r() - .5) * .6;
+      const kin2 = list.filter(x => g.ids.includes(x.id)), t0 = yearOf(kin2[0]), t1 = Math.max(yearOf(kin2.at(-1)) - t0, .01);
+      kin2.forEach((m, k) => { // where a star goes: distance is how long ago, direction is its constellation in the order things happened, height is how it feels now
+        const id = m.id, r = rng(hash(id)), o = { m, g, y0: yearOf(m), pos: new V3(), motes: [], life: 1, flash: 0, sc: new V3(), key: r() };
+        o.base = g.i * slot + (g.ids.length > 1 ? J * ((yearOf(m) - t0) / t1 + k / (g.ids.length - 1) - 1 + (r() - .5) * .16) : 0); o.h = (RISE[m.feel] ?? 0) + (r() - .5) * .08;
         o.col = tint(m); o.kin = kin(m) * (TYPES[m.type]?.[1] || 1);
         o.star = bill(SH.starF, { uT, uK: u(o.key), uNear: u(0) }); o.star.u.uC.value = new V3(...o.col); scene.add(o.star);
         m.who.slice(0, 6).forEach((name, j) => {
@@ -222,14 +224,16 @@ const U = (() => {
     maxR = Math.max(110, rOf(nowYear() - minY));
     if (T != null) T = clamp(T, minY - 1, nowYear());
     all.forEach(place);
+    people(list);
     // join each constellation with its shortest tree, then thread people across constellations
     links = [];
     for (const g of groups) {
       const left = g.ids.map(id => stars.get(id)), inn = [left.shift()];
       while (left.length) { let b = [1e9]; for (const a of inn) left.forEach((c, i) => { const d = a.pos.distanceTo(c.pos); if (d < b[0]) b = [d, a, i]; }); const c = left.splice(b[2], 1)[0]; links.push({ a: b[1], b: c, k: 1 + links.length, c: b[1].col.map((x, i) => (x + c.col[i]) * .42) }); inn.push(c); }
     }
-    const people = {}; for (const o of all) for (const p of o.m.who) (people[low(p)] ||= []).push(o);
-    for (const p of Object.values(people)) for (let i = 1; i < p.length; i++) if (p[i].g !== p[i - 1].g) links.push({ a: p[i - 1], b: p[i], k: .32, c: rgb(mood.soft) });
+    for (const p of folk) for (const o of p.os) links.push({ a: o, b: p, k: .5 + links.length % 7 * .07, c: p.col.map(x => x * .5) });
+    const rest = {}; for (const o of all) for (const p of o.m.who) if (!folk.some(f => f.key === low(p))) (rest[low(p)] ||= []).push(o);
+    for (const p of Object.values(rest)) for (let i = 1; i < p.length; i++) if (p[i].g !== p[i - 1].g) links.push({ a: p[i - 1], b: p[i], k: .32, c: rgb(mood.soft) });
     // a star that was sent or received reaches out to another universe, just past the edge of this one
     for (const p of ports) { scene.remove(p.core, p.haze); p.core.material.dispose(); p.haze.material.dispose(); } ports = [];
     for (const o of all.filter(o => o.m.from || o.m.sent).slice(-6)) {
@@ -248,37 +252,55 @@ const U = (() => {
     buildField();
     { const c = rgb(mood.accent), z = set.astro?.on && SIGNS[set.astro.sun]; nowStar.u.uC.value = new V3(...(z ? c.map((x, i) => mix(x, rgb(z[2])[i], .5)) : c)); }
     if (focus?.id && !stars.has(focus.id)) focus = null;
-    if (focus?.g != null) focus = null;
+    if (focus?.g != null || focus?.p && !spot(focus)) focus = null;
     dome.rotation.y = away() - .75; // the brightest part of the nebula sits behind the opening view
     homeSize();
   }
 
+  // ---- people: whoever is in a memory gets a star, set among the memories they share
+  function people(list) {
+    for (const p of folk) { scene.remove(p.star); p.star.material.dispose(); } folk = []; if (set.folk === false) return;
+    const by = new Map(); for (const m of list) for (const n of new Set(m.who.map(x => x.trim()).filter(x => x && !/^(me|myself|i)$/i.test(x)))) { const k = low(n); by.has(k) || by.set(k, { key: k, name: n, os: [] }); const p = by.get(k), o = stars.get(m.id); p.os.includes(o) || p.os.push(o); }
+    folk = [...by.values()].sort((a, b) => b.os.length - a.os.length || b.os.at(-1).y0 - a.os.at(-1).y0).slice(0, 8); // those who share the most; everyone else keeps their small light
+    for (const p of folk) { const x = hash(p.key); p.g = { i: -1 }; p.a = x % 628 / 100; p.up = .13 + x % 7 * .012; p.pos = new V3(); p.life = 1; p.col = rgb(mood.feel[x % 7]); p.star = bill(SH.folkF, { uT, uK: u(p.a) }); p.star.u.uC.value = new V3(...p.col); scene.add(p.star); }
+    seats();
+  }
+  function seat(p) { // the middle of what you share, lifted a little and nudged off the center
+    p.pos.set(0, 0, 0); let w = 0; p.life = 0; for (const o of p.os) { const k = .001 + o.life; p.pos.addScaledVector(o.pos, k); w += k; p.life = Math.max(p.life, o.life); } p.pos.multiplyScalar(1 / w);
+    p.pos.x += Math.cos(p.a) * maxR * .15; p.pos.z += Math.sin(p.a) * maxR * .15; p.pos.y += maxR * p.up;
+  }
+  function seats() { // then a little elbow room, so no two sit on top of each other
+    for (const p of folk) seat(p);
+    for (let n = 0; n < 4; n++) for (let i = 0; i < folk.length; i++) for (let j = 0; j < i; j++) { const a = folk[i].pos, b = folk[j].pos, x = a.x - b.x || .01, z = a.z - b.z, d = Math.hypot(x, z), k = (maxR * .34 - d) / 2 / d; if (k > 0) { a.x += x * k; a.z += z * k; b.x -= x * k; b.z -= z * k; } }
+  }
+  const spot = q => q.id ? stars.get(q.id)?.pos : q.p ? folk.find(p => p.key === q.p)?.pos : null;
+
   // ---- camera
-  function homeSize() { const a = view.w / view.h; home = clamp(maxR * 1.95 * (a < 1 ? Math.min(2.3, 1.15 / a) : 1), 260, 2300); }
+  function homeSize() { const a = view.w / view.h; home = clamp(maxR * 1.95 * (a < 1 ? Math.min(2.6, 1.3 / a) : 1), 260, 2300); }
   const stops = () => [2.8, 11, 75, Math.max(120, home * .46), home, 44000];
   const logY = [-7.2, -2.2, .1, 1, 1.9, 10.14];
   const toLd = s => { const d = stops(), x = clamp(s, 0, 1) * 5, i = Math.min(4, x | 0); return mix(Math.log(d[i]), Math.log(d[i + 1]), x - i); };
   const fromLd = l => { const d = stops().map(Math.log); if (l <= d[0]) return 0; for (let i = 0; i < 5; i++) if (l <= d[i + 1]) return (i + (l - d[i]) / (d[i + 1] - d[i])) / 5; return 1; };
   const yearsAt = s => { const x = clamp(s, 0, 1) * 5, i = Math.min(4, x | 0); return Math.pow(10, mix(logY[i], logY[i + 1], x - i)); };
   const lim = () => [Math.log(2), Math.log(44000)];
-  const setLd = l => { orbit = false; const [a, b] = lim(); G.ld = clamp(l, a, b); if (focus && G.ld > Math.log(focus.g != null ? home * 1.05 : 190)) { focus = null; api.onblur?.(); } };
+  const setLd = l => { orbit = false; const [a, b] = lim(); G.ld = clamp(l, a, b); if (focus && G.ld > Math.log(focus.id ? 190 : home * 1.05)) { focus = null; api.onblur?.(); } };
   const base = new V3();
   function aim() { // point the camera should look at
     if (!focus) return base.set(0, 0, 0);
-    if (focus.id) return base.copy(stars.get(focus.id).pos);
+    if (focus.id || focus.p) return base.copy(spot(focus));
     base.set(0, 0, 0); const g = groups[focus.g]; for (const id of g.ids) base.add(stars.get(id).pos); return base.multiplyScalar(1 / g.ids.length);
   }
   const settle = () => { S.tgt.add(S.pan); S.pan.set(0, 0, 0); }; // hand the view over without a jump
   function fly(speed = 1.5) { if (flight) { flight = null; api.onland?.(); } orbit = false; ease = speed; settle(); idle = 0; }
 
   // ---- the flyby: far out, then star by star from the oldest to now, then a slow orbit
-  let flight = null, orbit = false, halo = 0;
+  let flight = null, orbit = false, halo = 0, stageOn = false, stage = 0; // on the first screen the galaxy is fully grown and fills the view
   const drift = x => x * x * x * (x * (x * 6 - 15) + 10); // eases in and out, with no jolt at either end
   function leg() { // the start of the next stretch
     const f = flight, to = f.stops[f.i], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); settle();
     f.x = 0; f.from = { ld: S.ld, pitch: S.pitch, yaw: S.yaw, tgt: S.tgt.clone() }; f.shown = false; f.turn = 0; f.arc = 0; f.lift = to.pitch;
-    if (to.id) { // come in from outside the star, so now glows somewhere beyond it
-      const p = stars.get(to.id).pos, w = wrap(Math.atan2(p.x, p.z) - S.yaw); f.turn = clamp(w * .6, -.95, .95);
+    if (spot(to)) { // come in from outside the star, so now glows somewhere beyond it
+      const p = spot(to), w = wrap(Math.atan2(p.x, p.z) - S.yaw); f.turn = clamp(w * .6, -.95, .95);
       const near = Math.exp(Math.min(S.ld, to.ld)); f.arc = f.i > 1 ? Math.log(1 + p.distanceTo(S.tgt) / (near * 2.4)) : 0;
     }
   }
@@ -288,20 +310,22 @@ const U = (() => {
     api.onland?.();
   }
   function soar(dt) {
-    const f = flight, to = f.stops[f.i]; if (to.id && !stars.has(to.id)) return land(true);
+    const f = flight, to = f.stops[f.i]; if ((to.id || to.p) && !spot(to)) return land(true);
     f.x += dt; const x = calm ? 1 : clamp(f.x / to.go, 0, 1), e = drift(x), a = f.from;
     if (!calm) { a.yaw += dt * .035; }
     S.yaw = a.yaw + f.turn * e; S.pitch = mix(a.pitch, f.lift, e); S.ld = mix(a.ld, to.ld, e) + f.arc * Math.pow(Math.sin(Math.PI * x), 2);
-    base.set(0, 0, 0); if (to.id) base.copy(stars.get(to.id).pos); S.tgt.lerpVectors(a.tgt, base, drift(Math.min(1, x * (f.i === 1 ? 1.7 : 1.25))));
-    if (!f.shown && x > .7) { f.shown = true; focus = to.id ? { id: to.id } : null; f.at = to; }
+    base.set(0, 0, 0); if (spot(to)) base.copy(spot(to)); S.tgt.lerpVectors(a.tgt, base, drift(Math.min(1, x * (f.i === 1 ? 1.7 : 1.25))));
+    if (!f.shown && x > .7) { f.shown = true; focus = to.id ? { id: to.id } : to.p ? { p: to.p } : null; f.at = to; }
     G.yaw = S.yaw; G.pitch = S.pitch; G.ld = S.ld; idle = 0;
     if (f.x > (calm ? 0 : to.go) + to.stay) { if (++f.i < f.stops.length) leg(); else { land(); orbit = true; } }
   }
+  const reach = k => { const p = folk.find(p => p.key === k); return Math.max(60, ...p.os.map(o => o.pos.distanceTo(p.pos))) * 2.5; };
   function shape(d) { const g = groups[d]; const c = new V3(); g.ids.forEach(i => c.add(stars.get(i).pos)); c.multiplyScalar(1 / g.ids.length); return Math.max(...g.ids.map(i => stars.get(i).pos.distanceTo(c)), 14); }
 
   function step(dt, t) {
     clock += dt; idle += dt; beat += ((beating ? 1 : 0) - beat) * Math.min(1, dt * .7); uT.value = t ?? clock;
     if (T != null) for (const o of stars.values()) place(o); grow();
+    stage += (stageOn - stage) * (calm ? 1 : Math.min(1, dt * 1.6));
     halo += ((flight?.shown && focus ? 1 : 0) - halo) * Math.min(1, dt * 1.6);
     if (flight && !override) { soar(dt); off[0] += (offG[0] - off[0]) * Math.min(1, dt * 5); off[1] += (offG[1] - off[1]) * Math.min(1, dt * 5); return; }
     if (orbit && !override && !calm) G.yaw += dt * .06;
@@ -333,7 +357,7 @@ const U = (() => {
     uR.value = maxR * clamp(grown, .05, 1) * 1.02; uRot.value = .9 * Math.log(uR.value / 40); dustGain.value = (1 - wide) * 1.35; dust.visible = wide < 1;
     cosGain.value = mix(.3, 1.35, wide);
     const px = 2 * Math.tan(cam.fov * Math.PI / 360) / h; // world units per css pixel at distance 1
-    const room = clamp(Math.min(w, h * 1.1) / 760, .62, 1), hp = life.px = (56 + 104 * homeU.uRich.value) * room; homeU.uA.value = wide * (.8 + .2 * glow); homeG.visible = wide > 0; homeG.scale.setScalar(Math.max(maxR * 1.5, R * px * hp));
+    const room = clamp(Math.min(w, h * 1.1) / 760, .62, 1), hp = life.px = mix((56 + 104 * homeU.uRich.value) * room, Math.min(w * .46, h * .5), stage); homeU.uA.value = wide * (.8 + .2 * glow); homeG.visible = wide > 0; homeG.scale.setScalar(Math.max(maxR * 1.5, R * px * hp));
     grain.visible = wide > 0; grain.material.uniforms.uA.value = wide; grain.scale.setScalar(homeG.scale.x);
     const next = smooth(.35, .95, wide); webU.uA.value = .5 * next; if (webs) webs.visible = next > 0 && mates.length > 0;
     if (mates.length) { const reach = R * px * Math.max(hp + 62, clamp(w * .33, 118, 360)), tall = w < h ? 1.5 : .8, A = webs.geometry.attributes.aA, B = webs.geometry.attributes.aB;
@@ -347,10 +371,11 @@ const U = (() => {
     for (const l of ringG.children) { const v = l.y <= cursor() - minY + 12 ? 1 : 0; l.visible = v && set.rings !== false && wide < 1; }
     ringMat.color.setRGB(...rgb(mood.soft)); ringMat.opacity = .085 * (1 + 1.1 * beat + .9 * thump) * (1 - wide) * smooth(20, 90, d);
     const nowD = cam.position.length(); clockGain.value = (1.5 + .5 * thump) * (1 - smooth(16, 60, nowD)); dial.visible = nowD < 60; if (dial.visible) buildDial();
-    const ag = focus?.g;
+    const ag = focus?.g, own = focus?.p && folk.find(p => p.key === focus.p);
+    seats(); for (const p of folk) { const dist = p.pos.distanceTo(cam.position), me = p === own; p.dist = dist; p.star.position.copy(p.pos); p.star.u.uS.value = clamp(dist * px * (30 + 2 * Math.min(p.os.length, 6)), 4, 46) * (me ? 1.35 : 1); p.star.u.uA.value = p.life * (1 - wide) * (ag != null || own && !me ? .3 : 1) * (focus?.id && !stars.get(focus.id).m.who.some(n => low(n) === p.key) ? .35 : 1) * smooth(12, 40, dist) * .95; p.star.visible = p.star.u.uA.value > .004; }
     for (const o of stars.values()) {
       const dist = o.pos.distanceTo(cam.position), me = focus?.id === o.m.id; o.dist = dist;
-      const dim = ag != null && o.g.i !== ag ? .35 : 1;
+      const dim = ag != null && o.g.i !== ag || own && !own.os.includes(o) ? .35 : 1;
       o.star.position.copy(o.pos); o.star.u.uS.value = Math.max(8.5, Math.min(dist * px * 44, 60)) * (.75 + .25 * glow) * (.3 + .7 * o.life) * (1 + o.flash * 1.3) * o.kin * bloom(o) * (me ? 1 + halo * (.28 + .1 * Math.sin(uT.value * 1.8)) : 1);
       o.star.u.uA.value = o.life * (1 - wide) * dim * (.72 + .33 * glow) * (1 + o.flash); o.star.u.uNear.value = 1 - smooth(25, 120, dist); o.star.visible = o.star.u.uA.value > .003;
       const near = (1 - smooth(45, 130, dist)) * o.life;
@@ -362,7 +387,7 @@ const U = (() => {
     }
     lineU.uA.value = .95 * (1 - wide) * smooth(10, 60, d); lineU.uW.value = 1.5;
     if (links.length) { const A = lines.geometry.attributes.aA, B = lines.geometry.attributes.aB, C = lines.geometry.attributes.aC;
-      links.forEach((l, i) => { const v = Math.min(l.a.life, l.b.life) * (ag != null && (l.a.g.i !== ag || l.b.g.i !== ag) ? .2 : 1); for (let j = i * 4; j < i * 4 + 4; j++) { A.setXYZ(j, l.a.pos.x, l.a.pos.y, l.a.pos.z); B.setXYZ(j, l.b.pos.x, l.b.pos.y, l.b.pos.z); C.setXYZ(j, l.c[0] * v, l.c[1] * v, l.c[2] * v); } });
+      links.forEach((l, i) => { const v = Math.min(l.a.life, l.b.life) * (own ? l.b === own ? 2.4 : .12 : l.b.os ? .8 : 1) * (ag != null && (l.a.g.i !== ag || l.b.g.i !== ag) ? .2 : 1); for (let j = i * 4; j < i * 4 + 4; j++) { A.setXYZ(j, l.a.pos.x, l.a.pos.y, l.a.pos.z); B.setXYZ(j, l.b.pos.x, l.b.pos.y, l.b.pos.z); C.setXYZ(j, l.c[0] * v, l.c[1] * v, l.c[2] * v); } });
       A.needsUpdate = B.needsUpdate = C.needsUpdate = true; }
     if (gl.getPixelRatio() !== 1) gl.setPixelRatio(1);
     const W = Math.round(w * s), H = Math.round(h * s); if (cv.width !== W || cv.height !== H) gl.setSize(W, H, false);
@@ -372,26 +397,28 @@ const U = (() => {
 
   // ---- labels
   const tc = document.createElement('canvas').getContext('2d'), wids = {};
-  const FONT = { mem: '500 14px "Hanken Grotesk",sans-serif', group: '22px Bellefair,Palatino,serif', ring: '13px "Hanken Grotesk",sans-serif' };
+  const FONT = { mem: '500 14px "Hanken Grotesk",sans-serif', who: '600 13px "Hanken Grotesk",sans-serif', group: '22px Bellefair,Palatino,serif', ring: '13px "Hanken Grotesk",sans-serif' };
   document.fonts?.ready.then(() => { for (const k in wids) delete wids[k]; });
   const wid = (t, k) => wids[k + t] ??= (tc.font = FONT[k], tc.measureText(t).width);
   const proj = p => { P.copy(p).applyMatrix4(M); const z = (p.x - cam.position.x) * cam.matrixWorld.elements[8] + (p.y - cam.position.y) * cam.matrixWorld.elements[9] + (p.z - cam.position.z) * cam.matrixWorld.elements[10]; return z < 0 ? [(P.x + 1) / 2 * view.w, (1 - P.y) / 2 * view.h] : null; };
   const Q = new V3(); let shown = [];
   function layout(wide, d, px) {
-    const want = [], put = (key, text, kind, p, a, dy, ref, pri) => { if (a > .02 && p) want.push({ key, text, kind, x: p[0], y: p[1] + dy, alt: kind === 'mem' ? p[1] - dy : kind === 'group' ? p[1] + dy - 30 : null, a: Math.min(a, 1), ref, pri, w: wid(text, kind) }); };
+    const want = [], put = (key, text, kind, p, a, dy, ref, pri) => { if (a > .02 && p) want.push({ key, text, kind, x: p[0], y: p[1] + dy, alt: kind === 'mem' || kind === 'who' ? p[1] - dy : kind === 'group' ? p[1] + dy - 30 : null, a: Math.min(a, 1), ref, pri, w: wid(text, kind) }); };
     for (const o of stars.values()) o.scr = o.life > .1 && wide < .6 ? proj(o.pos) : null;
+    for (const p of folk) p.scr = p.life > .1 && wide < .6 ? proj(p.pos) : null;
     {
-      const vis = 1 - smooth(0, .5, wide);
+      const vis = 1 - smooth(0, .5, wide), own = focus?.p && folk.find(p => p.key === focus.p);
+      for (const p of folk) if (p.scr) put('p' + p.key, p.name, 'who', p.scr, vis * p.life * (focus?.p === p.key && !override ? 0 : focus ? .4 : 1) * smooth(20, 60, d) * (focus?.id ? 0 : 1), clamp(p.star.u.uS.value / (p.dist * px) * .55, 12, 40) + 7, { person: p.key }, 1.5);
       for (const o of stars.values()) {
         const me = focus?.id === o.m.id; if (!o.scr) continue;
-        const gdim = focus?.g != null && o.g.i !== focus.g ? .3 : focus?.id && !me ? .55 : 1;
+        const gdim = focus?.g != null && o.g.i !== focus.g || own && !own.os.includes(o) ? .3 : focus?.id && !me ? .55 : 1;
         put(o.m.id, o.m.t, 'mem', o.scr, vis * o.life * gdim * (me && !override ? 0 : 1), clamp(o.star.u.uS.value / (o.dist * px) * .3, 15, 90) + 6, { id: o.m.id }, me ? 0 : 2 + o.dist * 1e-5);
         if (me) o.motes.forEach((m, j) => put(o.m.id + j, m.name, 'ring', proj(m.b.position), 1 - smooth(45, 90, o.dist), 14, null, 1));
       }
       for (const g of groups) if (g.ids.length > 1) {
         Q.set(0, 0, 0); let L = 1, top = 1e9; const vs = g.ids.map(i => stars.get(i)); vs.forEach(o => { Q.add(o.pos); L = Math.min(L, o.life); if (o.scr) top = Math.min(top, o.scr[1]); });
         const p = proj(Q.multiplyScalar(1 / vs.length)); const f = focus?.g === g.i;
-        put('g' + g.i, g.name, 'group', p && [p[0], f && top < 1e9 ? Math.max(top - 44, 90) : p[1]], vis * L * (focus?.id || f && !override ? 0 : focus && !f ? .3 : 1) * smooth(90, 200, d), 0, { g: g.i }, 1);
+        put('g' + g.i, g.name, 'group', p && [p[0], f && top < 1e9 ? Math.max(top - 44, 90) : p[1]], vis * L * (focus?.id || focus?.p || f && !override ? 0 : focus && !f ? .3 : 1) * smooth(90, 200, d), 0, { g: g.i }, 1);
       }
       if (set.rings !== false && !focus) for (const l of ringG.children) if (l.visible && l.y > 1) { const a = S.yaw + .55, r = l.scale.x; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('r' + l.y, T == null ? l.y + ' years ago' : l.y + ' years', 'ring', proj(Q), .75 * (1 - wide * 3) * smooth(20, 90, d) * smooth(.12, .3, r / d) * (1 - smooth(1, 1.6, r / d)), 0, null, 6); }
       const cn = 1 - smooth(9, 18, d); if (cn > 0 && !focus) ['60 seconds', '24 hours', days + ' days'].forEach((n, i) => { const a = S.yaw - .5 + i * .28, r = CL[i][1]; Q.set(Math.sin(a) * r, 0, Math.cos(a) * r); put('c' + i, n, 'ring', proj(Q), cn, 13, null, 3); });
@@ -418,11 +445,12 @@ const U = (() => {
     for (const [k, e] of pool) if (!e.on) { e.a *= .85; e.style.opacity = e.a; if (e.a < .02) { e.remove(); pool.delete(k); } }
   }
 
-  const at = r => r ? r.id || (r.mate != null ? 'u' + r.mate : 'g' + r.g) : null;
+  const at = r => r ? r.id || (r.person ? 'p' + r.person : r.mate != null ? 'u' + r.mate : 'g' + r.g) : null;
   function pick(x, y, slop = 30) {
     for (const p of mates) if (p.scr && p.u.uA.value > .3 && Math.hypot(p.scr[0] - x, p.scr[1] - y) < Math.max(p.size, slop)) return { mate: p.i };
     let best = null, bd = slop;
     for (const o of stars.values()) if (o.scr && o.life > .3) { const d = Math.hypot(o.scr[0] - x, o.scr[1] - y); if (d < bd) { bd = d; best = { id: o.m.id }; } }
+    for (const p of folk) if (p.scr && p.star.u.uA.value > .25) { const d = Math.hypot(p.scr[0] - x, p.scr[1] - y); if (d < bd) { bd = d; best = { person: p.key }; } }
     return best || shown.find(l => l.ref && l.a > .1 && Math.abs(l.x - x) < l.w / 2 + 8 && Math.abs(l.y - y) < l.h / 2 + 8)?.ref || null;
   }
 
@@ -457,7 +485,7 @@ const U = (() => {
     api.onframe?.(dt); step(dt); dom(render(innerWidth, innerHeight, dpr));
   }
   const api = {
-    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, set me(v) { set.me = v; }, get life() { return { ...life, rich: homeU.uRich.value, form: homeU.uForm.value }; },
+    ok: true, set stage(v) { stageOn = v; if (v && !clock) stage = 1; }, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, set me(v) { set.me = v; }, get life() { return { ...life, rich: homeU.uRich.value, form: homeU.uForm.value }; },
     // a neighbor the pointer is on, or the one asked for, with the stars that join it to this universe
     mate(i) { const p = mates[i ?? (hover?.[0] === 'u' ? +hover.slice(1) : -1)]; return p?.scr && p.u.uA.value > .3 ? { i: p.i, name: p.name, x: p.scr[0], y: p.scr[1], r: p.size, stars: p.os.map(o => o.m.t) } : null; }, get mates() { return mates.length; }, floor: 0, load, calm, days, born(id) { if (!calm) births.set(id, clock); },
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
@@ -466,12 +494,13 @@ const U = (() => {
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },
     now(sp) { focus = null; G.ld = Math.log(view.w < view.h ? 7 : 4.6); G.pitch = .85; fly(sp ?? 1.2); },
     focus(id, sp) { focus = { id }; G.ld = Math.log(innerWidth < 641 ? 40 : 34); G.pitch = clamp(G.pitch, .12, .42); G.yaw = S.yaw + .5; fly(sp ?? 1.7); },
+    focusPerson(k, sp) { focus = { p: k }; G.ld = Math.min(Math.log(reach(k) * (view.w < view.h ? 1.5 : 1)), Math.log(home)); G.pitch = .5; fly(sp ?? 1.6); }, spotOf(id) { return stars.get(id)?.pos.toArray(); }, get folk() { return folk.map(p => ({ key: p.key, name: p.name, ids: p.os.map(o => o.m.id), x: p.scr?.[0], y: p.scr?.[1] })); },
     focusGroup(i, sp) { focus = { g: i }; const a = view.w / view.h; G.ld = Math.log(shape(i) * 2.9 * (a < 1 ? 1.5 : 1)); G.pitch = .95; fly(sp ?? 1.6); },
     setScale(s, sp) { if (focus && s > .3) { focus = null; api.onblur?.(); } land(true); ease = sp ?? 8; idle = 0; S.pan.multiplyScalar(.9); setLd(toLd(s)); if (sp) settle(); },
     flyby(ids) { // ids from oldest to newest
       const tall = view.w < view.h; land(true); focus = null; orbit = false; settle();
       flight = { i: 0, at: null, stops: [{ far: true, ld: Math.log(Math.min(home * 4.6, 30000)), pitch: .62, go: 4.5, stay: 1.8 },
-        ...ids.map((id, i) => ({ id, ld: Math.log(tall ? 66 : 52), pitch: i % 2 ? .2 : .36, go: i ? 3.4 : 5.5, stay: 1.8 })), { now: true, ld: Math.log(tall ? 11 : 7.5), pitch: .7, go: 5, stay: .6 }] };
+        ...ids.map((id, i) => id.p ? { p: id.p, ld: Math.log(reach(id.p) * (tall ? 1.35 : 1)), pitch: .42, go: 4, stay: 3 } : ({ id, ld: Math.log(tall ? 66 : 52), pitch: i % 2 ? .2 : .36, go: i ? 3.4 : 5.5, stay: 1.8 })), { now: true, ld: Math.log(tall ? 11 : 7.5), pitch: .7, go: 5, stay: .6 }] };
       leg();
     },
     land, get pose() { return [S.yaw, S.pitch, S.ld, S.tgt.x + S.pan.x, S.tgt.y + S.pan.y, S.tgt.z + S.pan.z]; }, get flight() { return flight && (flight.at || {}); },
