@@ -1,11 +1,12 @@
 // Everything around the sky: saving, panels, the tour, the timeline and the picture studio.
 {
-  // The project's GitHub page. While this is empty the "Source & Contribute" link stays hidden.
-  const REPO = '';
+  // The project's GitHub page. Leave it empty and the "Source & Contribute" link stays hidden.
+  const REPO = 'https://github.com/mikejmorgan-ai/personal-universe';
   // The address that invitations and star links open. Leave it empty and a hosted copy uses its own address, wherever it lives.
   const SITE_URL = '';
   // Where the bug icon goes: a bugloop.ai project key (bl_pk_...) for a hosted copy, or an https link, which also works inside Claude. null or '' hides the icon.
-  const FEEDBACK_URL = null;
+  // Forks: change this, so your visitors' reports reach you and not this project. Claude blocks outside forms, so in there the icon opens the hosted copy's form (#report).
+  const FEEDBACK_URL = self === top ? 'bl_pk_f4355ed45fe6ffcfcf443b76ff3f8ab1' : 'https://mikejmorgan-ai.github.io/personal-universe/#report';
   const $ = id => document.getElementById(id), KEY = 'personal-universe-1', DRAFT = KEY + '-draft';
   const h = (tag, p = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (k === 'style') e.style.cssText = v; else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
   const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
@@ -454,6 +455,7 @@
   let gift = null, dropped = new Set();
   function keepGift() { if (!gift) return; const g = gift; gift = null; if (!Object.values(own).some(m => !m.del)) { set.noEx = true; putSet(); } put(g); }
   function arrive(s) {
+    if (s === '#report' && byKey) { $('intro').hidden = true; refresh(); listPanel(); $('bBug').click(); return true; }
     const g = unpack(s); if (!g || g.id in own || dropped.has(g.id)) return false;
     if (real().length || Object.values(own).some(m => !m.del) || known()) { giftPanel(g); return true; }
     gift = g; naming = false; $('intro').hidden = false; refresh(); welcome(); return true;

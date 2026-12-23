@@ -52,9 +52,9 @@ If you fork or self-host your own copy of this project, please **update or remov
 
 1. Open the main config section at the top of `app.js`.
 2. Locate the `FEEDBACK_URL` constant.
-3. Replace it with your own bugloop.ai project key or feedback link, or set it to `null` / `""` to hide the **bug icon** completely.
+3. Replace the whole value with your own bugloop.ai project key or feedback link, or set it to `null` / `""` to hide the **bug icon** completely.
 
-A project key opens the report form on the page, and needs your site's address on that project's list of allowed origins. A link opens in a new tab, and is the choice that works inside Claude, where outside scripts cannot load. Browser, screen size and zoom level go with a report only if the person ticks the box.
+A project key opens the report form on the page, and needs your site's address on that project's list of allowed origins. A link opens in a new tab, and is the choice that works inside Claude, where outside scripts cannot load. The official copy uses both: the key on its GitHub Pages site, and inside Claude a link to that site ending in `#report`, which opens the report box there. Browser, screen size and zoom level go with a report only if the person ticks the box.
 
 ## The files
 
