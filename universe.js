@@ -134,6 +134,8 @@ const U = (() => {
   }
 
   // ---- memories to stars
+  const births = new Map(); // stars that arrive during a chat open slowly instead of snapping in
+  const bloom = o => { const b = births.get(o.m.id); if (b == null) return 1; const t = (clock - b) / 2.4; if (t >= 1) { births.delete(o.m.id); return 1; } const e = smooth(0, .6, t); return .05 + .95 * e + 1.1 * Math.sin(Math.PI * smooth(.1, 1, t)); };
   function place(o) {
     const age = cursor() - o.y0, r = rOf(age), a = o.base + .9 * Math.log(r / 40);
     o.life = smooth(0, .35, age); o.flash = age > 0 && T != null ? Math.exp(-age * 1.1) : 0;
@@ -292,7 +294,7 @@ const U = (() => {
     for (const o of stars.values()) {
       const dist = o.pos.distanceTo(cam.position), me = focus?.id === o.m.id; o.dist = dist;
       const dim = ag != null && o.g.i !== ag ? .35 : 1;
-      o.star.position.copy(o.pos); o.star.u.uS.value = Math.max(8.5, Math.min(dist * px * 44, 60)) * (.75 + .25 * glow) * (.3 + .7 * o.life) * (1 + o.flash * 1.3) * o.kin * (me ? 1 + halo * (.28 + .1 * Math.sin(uT.value * 1.8)) : 1);
+      o.star.position.copy(o.pos); o.star.u.uS.value = Math.max(8.5, Math.min(dist * px * 44, 60)) * (.75 + .25 * glow) * (.3 + .7 * o.life) * (1 + o.flash * 1.3) * o.kin * bloom(o) * (me ? 1 + halo * (.28 + .1 * Math.sin(uT.value * 1.8)) : 1);
       o.star.u.uA.value = o.life * (1 - wide) * dim * (.72 + .33 * glow) * (1 + o.flash); o.star.u.uNear.value = 1 - smooth(25, 120, dist); o.star.visible = o.star.u.uA.value > .003;
       const near = (1 - smooth(45, 130, dist)) * o.life;
       for (const m of o.motes) {
@@ -394,7 +396,7 @@ const U = (() => {
     api.onframe?.(dt); step(dt); dom(render(innerWidth, innerHeight, dpr));
   }
   const api = {
-    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days,
+    ok: true, set pulse(v) { beating = v; }, set labels(v) { set.names = v; }, get ports() { return ports.length; }, floor: 0, load, calm, days, born(id) { if (!calm) births.set(id, clock); },
     start() { view = { w: innerWidth, h: innerHeight, s: 1 }; homeSize(); requestAnimationFrame(tick); addEventListener('resize', () => { view.w = innerWidth; view.h = innerHeight; const was = home, at = Math.abs(G.ld - Math.log(was)) < .02; homeSize(); if (at) G.ld = Math.log(home); }); },
     jump(k) { S.ld = Math.log(home * k); G.ld = Math.log(home); G.yaw = away() - .12; S.yaw = G.yaw - .5; fly(.75); },
     overview(sp) { focus = null; G.ld = Math.log(home); G.pitch = .5; G.yaw = away(); fly(sp ?? 1.5); },

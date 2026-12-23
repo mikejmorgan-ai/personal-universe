@@ -253,11 +253,17 @@
   const canSpeak = () => !!(tts || plainVoice());
   function talkingNow(on) { talking = on; $('bQuiet').hidden = !on; Sound.duck(on); }
   function speak(text) { // only after the person has asked to hear their guide
-    if (!set.guide.voice || hearing) return;
+    if (!set.guide.voice || live) return; // a live chat speaks for itself, in aloud()
     if (tts) return tts.speak(text, { voice: 'airy', rate: .95 }).catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { tts = false; set.guide = { ...set.guide, voice: false }; putSet(); voiceUi(); } });
-    if (plainVoice()) { speechSynthesis.cancel(); const s = new SpeechSynthesisUtterance(text); s.rate = .92; s.onstart = () => talkingNow(true); s.onend = s.onerror = () => talkingNow(false); speechSynthesis.speak(s); }
+    if (plainVoice()) { const s = mouth = utter(text); s.onstart = () => talkingNow(true); s.onend = s.onerror = () => { if (mouth === s) talkingNow(false); }; speechSynthesis.cancel(); speechSynthesis.speak(s); }
   }
-  function quiet() { tts && tts.stop().catch(() => {}); if (window.speechSynthesis) speechSynthesis.cancel(); talkingNow(false); }
+  let mouth = null, spoken = null; // mouth holds the browser's line so it is not collected mid-sentence; spoken runs once when a live line ends, however it ends
+  function utter(text) { // the best voice on this device; voices that would send the words elsewhere are passed over
+    const s = new SpeechSynthesisUtterance(text), tongue = (navigator.language || 'en').slice(0, 2), rank = v => /premium/i.test(v.name) ? 4 : /enhanced|natural|neural/i.test(v.name) ? 3 : /\b(ava|zoe|samantha|allison|aria|jenny)\b/i.test(v.name) ? 2 : v.default ? 1 : 0;
+    const best = speechSynthesis.getVoices().filter(v => v.localService && v.lang.startsWith(tongue) && rank(v)).sort((a, b) => rank(b) - rank(a))[0]; if (best) { s.voice = best; s.lang = best.lang; } s.rate = .95; return s;
+  }
+  window.speechSynthesis?.getVoices(); // asks early, since the list arrives late
+  function quiet() { const f = spoken; spoken = mouth = null; tts && tts.stop().catch(() => {}); if (window.speechSynthesis) speechSynthesis.cancel(); talkingNow(false); f?.(); }
   function voiceUi() { if (!$('intro').hidden) welcome(); if (!$('tones').hidden) tones(); }
   function setVoice(on, line) { set.guide = { ...set.guide, voice: on }; putSet(); if (on) speak(line); else quiet(); }
   $('bQuiet').onclick = quiet;
@@ -388,24 +394,98 @@
 
   // ---- the conversation: say it, see the star, add it
   const CHAT = KEY + '-chat', HELLO = 'Tell me about a moment you’d like to keep. It can be a big day or an ordinary afternoon. Say it the way you’d tell a friend, and I’ll turn it into a star.';
-  let chat = { msgs: [], stars: [], photo: '', box: '', send: {} }, wait = null, drawChat = null, ready = Promise.resolve(null), problem = '', wipeEx = true;
-  try { const c = JSON.parse(sessionStorage.getItem(CHAT)); if (c) chat = { msgs: (c.msgs || []).map(m => ({ me: !!m.me, text: String(m.text) })), stars: (c.stars || []).map(clean).filter(Boolean), photo: c.photo || '', box: String(c.box || ''), send: Object.fromEntries(Object.entries(c.send || {}).map(([k, v]) => [k, String(v).slice(0, 40)])) }; } catch {}
+  let chat = { msgs: [], stars: [], photo: '', box: '', send: {}, got: [] }, wait = null, drawChat = null, ready = Promise.resolve(null), problem = '', wipeEx = true;
+  try { const c = JSON.parse(sessionStorage.getItem(CHAT)); if (c) chat = { msgs: (c.msgs || []).map(m => ({ me: !!m.me, text: String(m.text) })), stars: (c.stars || []).map(clean).filter(Boolean), photo: c.photo || '', box: String(c.box || ''), send: Object.fromEntries(Object.entries(c.send || {}).map(([k, v]) => [k, String(v).slice(0, 40)])), got: (c.got || []).map(String) }; } catch {}
   const saveChat = () => { chat.msgs = chat.msgs.slice(-40); try { sessionStorage.setItem(CHAT, JSON.stringify(chat)); } catch {} };
   const keptWhere = () => where === 'account' ? 'Your stars are saved in your own private space.' : 'Your stars are saved in this browser only.';
   const starting = () => !set.noEx && h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fClear', checked: wipeEx, onchange: e => { wipeEx = e.target.checked; } }), 'Clear the example stars');
-  function add(stay) { fresh = null; if (sample === null) return form(null, null, stay); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused && !stay) U.overview(); talk(); }
+  function add(stay) { if (live) return talk(true); fresh = null; if (sample === null) return form(null, null, stay); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused && !stay) U.overview(); talk(); }
   function talkUi() { const b = $('dTalk'), n = `Talk to ${G()}`; b.hidden = sample === null; b.dataset.tip = n; b.setAttribute('aria-label', n); $('talkIcon').setAttribute('d', ear ? MIC : 'M4 5h16v11.5h-9L6.5 20v-3.5H4z'); }
   const MIC = 'M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3';
 
-  // speech, where Claude offers it
-  let ear = null, hearing = false, boxEl = null, micEl = null, guess = null;
-  function listenWith(d) {
-    if (!d) return; ear = d; talkUi(); if (micEl) micEl.hidden = false;
-    d.onFinal(({ text }) => { chat.box = (chat.box + text).replace(/^\s+/, ''); if (boxEl) { boxEl.value = chat.box; boxEl.scrollTop = 1e6; } saveChat(); });
-    d.onPartial(({ text }) => { if (guess) guess.textContent = text; });
-    d.onState(({ state, reason }) => { hearing = state !== 'idle'; if (micEl) { micEl.classList.toggle('on', hearing); micEl.setAttribute('aria-pressed', String(hearing)); micEl.setAttribute('aria-label', hearing ? 'Stop listening' : 'Speak'); } if (guess && !hearing) guess.textContent = ''; if (reason === 'unavailable' || reason === 'not_granted') { ear = null; talkUi(); if (micEl) micEl.hidden = true; } });
+  // A live chat, where Claude offers dictation. One press opens the microphone, and it runs until someone ends it: listen, wait for a pause, think, speak, listen.
+  // Claude only opens a microphone from a press, so it cannot be closed for each reply and opened again. It stays open, and whatever it hears while the guide speaks is thrown away.
+  const PAUSE = 1800, TRAIL = 3000, HOLD = 500, TAIL = 1200, IDLE = 180000;
+  const DANGLES = /(,|\b(and|but|or|so|because|with|the|a|an|to|of|my|then|when|while|if|um|uh|like|was|that|i))$/i; // said in the middle of a thought
+  let ear = null, live = null, deaf = false, boxEl = null, micEl = null, guess = null;
+  const words = t => t.trim().split(/\s+/).filter(Boolean), bare = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  function liveUi() {
+    const s = live?.state, el = $('live'); el.hidden = !live; document.body.classList.toggle('live', !!live); el.dataset.state = s || '';
+    const t = !live ? '' : s === 'starting' ? 'Opening the microphone…' : s === 'listening' ? 'Listening…' : s === 'speaking' && live.loud ? `${G()} is speaking…` : 'Thinking…'; if ($('lvText').textContent !== t) $('lvText').textContent = t;
+    if (micEl) { micEl.classList.toggle('on', !!live); micEl.setAttribute('aria-pressed', String(!!live)); micEl.setAttribute('aria-label', live ? 'End chat' : `Talk out loud with ${G()}`); micEl.hidden = !ear; }
+    $('dTalk').classList.toggle('on', !!live); P.classList.toggle('live', !!live && open === 'add'); if (guess && s !== 'listening') guess.textContent = '';
   }
-  function hush() { drawChat = null; boxEl = micEl = guess = null; if (hearing) ear?.stop().catch(() => {}); }
+  function mode(s) { live.state = s; if (s === 'listening') rest(); else clearTimeout(live.idle); liveUi(); }
+  function rest() { clearTimeout(live.idle); live.idle = setTimeout(() => endLive(`${G()} stopped listening after a few quiet minutes. Press the microphone to pick it up again.`), IDLE); }
+  function begin() { // straight from a press
+    if (!ear || live) return; quiet(); const l = live = { state: 'starting', partial: '', raw: 0, skip: 0, over: false, tail: 0, reply: '', mute: 0 }; deaf = false; liveUi(); drawChat?.();
+    ear.start().then(() => { if (live === l && l.state === 'starting') mode('listening'); }).catch(e => { if (live === l) lost(e?.code); });
+  }
+  function endLive(note) {
+    const l = live; if (!l) return; live = null; clearTimeout(l.timer); clearTimeout(l.idle); clearTimeout(l.again); deaf = l.state === 'speaking' || l.skip > 0; // the last words land in the box, unless they were the guide's or already sent
+    quiet(); liveUi(); drawChat?.(); if (note) toast(note); ear?.stop().catch(() => {}).finally(() => { if (!live) deaf = false; });
+  }
+  function lost(why) { // the microphone closed, or never opened
+    if (why === 'not_granted' || why === 'unavailable') ear = null;
+    endLive(why === 'not_granted' ? 'The microphone is off for this page. You can still type.' : why === 'unavailable' ? 'Talking out loud is not available here. You can still type.' : why === 'hidden' ? 'The chat stopped while this page was out of view. Press the microphone to go on.'
+      : why === 'dismissed' || why === 'stopped' || why === 'viewer_stopped' ? '' : 'The microphone stopped. Press it to try again, or type instead.'); talkUi();
+  }
+  function listenWith(d) {
+    if (!d) return; ear = d; talkUi(); liveUi();
+    d.onFinal(({ text }) => heard(text, true)); d.onPartial(({ text }) => heard(text, false));
+    d.onState(({ state, reason }) => {
+      if (state === 'listening' && live?.state === 'starting') mode('listening');
+      else if (state === 'idle' && live && !(live.state === 'starting' && reason === 'stopped')) lost(reason);
+      else if (state === 'idle' && (reason === 'not_granted' || reason === 'unavailable')) { ear = null; talkUi(); liveUi(); }
+    });
+  }
+  const jot = t => { chat.box = (chat.box.trimEnd() + ' ' + t.trim()).trim(); if (boxEl) { boxEl.value = chat.box; boxEl.scrollTop = 1e6; } saveChat(); };
+  function unecho(list, reply) { // the end of the guide's own sentence can arrive just after it stops
+    const own = new Set(words(reply).map(bare)); let cut = 0, hit = 0; list.forEach((w, i) => { if (own.has(bare(w))) { hit++; if (i > 0 && hit / (i + 1) >= .75) cut = i + 1; } }); return list.slice(cut);
+  }
+  function heard(text, final) {
+    const l = live; if (!l) { if (final && !deaf && text.trim()) jot(text); return; }
+    let list = words(text); if (list.length) l.raw = list.length; const from = l.skip; if (final) l.skip = l.raw = 0;
+    if (l.state === 'speaking') { l.over = !final && list.length > 0; return; }
+    if (from) { list = list.slice(from); if (list.length < 2) list = []; } // this much of the phrase has gone to the guide already
+    if (l.over || performance.now() < l.tail) { l.over = !final && list.length > 0; list = unecho(list, l.reply); }
+    const t = /[\p{L}\p{N}]/u.test(list.join('')) ? list.join(' ') : ''; l.partial = final ? '' : t; if (guess) guess.textContent = l.partial; if (!t) return;
+    if (final) jot(t); if (l.state === 'thinking') { clearTimeout(l.again); wait?.abort(); } // they had more to say, so the words come back and go again together
+    if (l.state !== 'starting') mode('listening'); l.held = false; arm(l);
+  }
+  function arm(l, ms) { clearTimeout(l.timer); const t = (chat.box + ' ' + l.partial).trim().replace(/[.…\s]+$/, ''); l.timer = setTimeout(() => due(l), ms || (DANGLES.test(t) ? TRAIL : PAUSE)); }
+  function due(l) {
+    if (live !== l || l.state !== 'listening') return; if (wait) return arm(l, HOLD); if (l.partial && !l.held) { l.held = true; return arm(l, HOLD); }
+    if (l.partial) { l.skip = l.raw; const t = l.partial; l.partial = ''; jot(t); } if (chat.box.trim()) send();
+  }
+  function aloud(text, l, bye) {
+    l.reply = text; l.loud = false; mode('speaking'); let guard; const synth = tts !== false && window.speechSynthesis && window.SpeechSynthesisUtterance && l.mute < 2 && speechSynthesis;
+    const done = spoken = () => { if (spoken === done) spoken = null; clearTimeout(guard); talkingNow(false); if (live !== l || l.reply !== text || l.state !== 'speaking') return; if (bye) return endLive(); l.tail = performance.now() + TAIL; mode('listening'); };
+    const end = () => { if (spoken === done) done(); };
+    if (!synth) { if (!l.told) { l.told = true; toast(`${G()} can’t speak here, so the replies are written below.`); } return end(); }
+    const s = mouth = utter(text); s.onstart = () => { if (spoken !== done) return; l.loud = true; l.mute = 0; clearTimeout(guard); guard = setTimeout(() => { synth.cancel(); end(); }, 8000 + text.length * 130); talkingNow(true); liveUi(); }; s.onend = s.onerror = end;
+    guard = setTimeout(() => { l.mute++; synth.cancel(); end(); }, 3500); synth.cancel(); synth.speak(s); // a queue left stuck by an earlier line would swallow this one
+  }
+  function hush() { drawChat = null; boxEl = micEl = guess = null; endLive(); }
+
+  // While talking out loud nobody presses a button, so each memory goes straight into the sky, small and quiet, with a way to take it back
+  const kept = () => chat.got.map(id => own[id]).filter(m => m && !m.del);
+  function takeBack(list) { const was = list.map(m => ({ ...m })); list.forEach(m => put({ id: m.id, del: 1 })); refresh(); drawChat?.(); toast(was.length === 1 ? `Removed “${was[0].t}”` : `Removed ${was.length} stars`, 'Undo', () => { was.forEach(put); refresh(); drawChat?.(); }); }
+  function capture(raw, drop) {
+    const fresh = [], fixed = [], out = kept().filter(m => Array.isArray(drop) && drop.includes(m.id));
+    for (const x of raw) {
+      const was = kept().find(m => m.id === x?.id || low(m.t) === low(x?.t) && m.y === +x?.y), c = clean({ ...was, ...x, id: was ? was.id : newId(), photo: was ? was.photo : '', from: false, sent: !!was?.sent, type: '', con: '', del: 0 });
+      if (!c || out.includes(was)) continue; if (!was) { fresh.push(c); chat.got.push(c.id); put(c); } else if (['t', 'y', 'm', 'd', 's', 'feel', 'who', 'where'].some(k => String(was[k]) !== String(c[k]))) { fixed.push(c); put({ ...was, ...c }); }
+    }
+    if (fresh.length) { if (chat.photo) { put({ ...fresh[0], photo: chat.photo }); chat.photo = ''; } chat.stars = chat.stars.filter(m => !fresh.some(c => low(c.t) === low(m.t))); if (U.ok) U.time = null; }
+    if (fresh.length || fixed.length) { refresh(); fresh.forEach(c => U.born?.(c.id)); } saveChat();
+    if (out.length) takeBack(out); else if (fresh.length) toast(fresh.length === 1 ? `“${fresh[0].t}” is in your sky` : `${fresh.length} new stars are in your sky`, 'Undo', () => takeBack(fresh.map(c => own[c.id]).filter(m => m && !m.del))); else if (fixed.length) toast(`Updated “${fixed[0].t}”`);
+  }
+  function captured() {
+    const l = kept(); if (!l.length) return null;
+    return h('section', { class: 'star', id: 'got', 'aria-label': 'Added as you talked' }, h('p', { class: 'soft', text: 'Added as you talked' }), h('div', { class: 'list' }, l.map(m => h('div', {}, dotOf(m), h('b', { text: m.t }), h('small', { text: (m.approx ? 'around ' : '') + m.y }), h('button', { class: 'x', 'aria-label': 'Remove ' + m.t, onclick: () => takeBack([m]) }, icon('M7 7l10 10M17 7 7 17'))))),
+      !live && !set.noEx && h('button', { class: 'chip', text: 'Clear the example stars', onclick: () => { clearEx(); drawChat?.(); } }));
+  }
 
   function brief(text) {
     const a = set.astro, mine = Object.values(own).filter(m => !m.del), signs = [a.sun && 'Sun ' + a.sun, a.moon && 'Moon ' + a.moon, a.rising && 'Rising ' + a.rising].filter(Boolean).join(', ');
@@ -415,34 +495,34 @@
       : `They have not mentioned astrology.${mine.length < 3 ? ' In a reply where you offer a star, and only if the memory is not painful, you may end with one light question, such as "Some people like to see their memories through an astrological lens. Is that something you’re into, or would you rather keep it personal and time-based?" Ask at most once and return "astro":{"asked":true} when you do.' : ' Do not raise it.'} If they bring up astrology or their sign themselves, take that as interest.`;
     return `You are ${set.guide.name ? JSON.stringify(set.guide.name) + ', a name the person chose for you. You are' : ''} the warm, unhurried guide inside Personal Universe, where each memory in a person's life becomes a star. Help them put a memory into the sky just by talking.
 
-Reply with only a JSON object: {"say": string, "stars": array or null, "astro": object or null}
+${live ? 'You are in a live spoken conversation. Their words come from speech recognition, so read past small mistakes, and yours are read aloud.\n\n' : ''}Reply with only a JSON object: {"say": string, "stars": array or null, "astro": object or null${live ? ', "drop": array or null, "end": true or false' : ''}}
 
-"say": your spoken reply, in the language they use. One to three short sentences, plain text. Notice something specific they said. Ask at most one question at a time. Do not list the star's details, because they see a preview. Never say a star has been added: they add it themselves with a button under your message.
+"say": your spoken reply, in the language they use. ${live ? 'One or two short sentences, warm and easy to say aloud, with no lists, symbols or emoji. Notice something specific they said. Ask at most one question at a time, and leave room for them. When you return a new star you may confirm it lightly in a few words, naming its title and time, so they can correct you.' : "One to three short sentences, plain text. Notice something specific they said. Ask at most one question at a time. Do not list the star's details, because they see a preview. Never say a star has been added: they add it themselves with a button under your message."}
 
-"stars": offer a star as soon as you know what happened and roughly when. Do not interview them: one short question is enough if the time is missing, and none if you can estimate it. If they tell several separate memories, return each one, at most 12. Never offer to send or share anything, since the page does that. If a star is already on offer and they correct or add something, return the full updated star. Return null when nothing about the offered star changes, or when you cannot make one yet. Each star:
+"stars": ${live ? 'the page puts each star you return straight into their private sky, so return one only for a real moment from their life, never for small talk or a question. Return each memory once. To correct one listed under stars added in this conversation, return it in full with its "id". Return a star' : 'offer a star'} as soon as you know what happened and roughly when. Do not interview them: one short question is enough if the time is missing, and none if you can estimate it. If they tell several separate memories, return each one, at most 12. Never offer to send or share anything, since the page does that. If a star is already on offer and they correct or add something, return the full updated star. Return null when nothing about the offered star changes, or when you cannot make one yet. Each star:
 {"t": title of 2 to 5 words, "y": year as a number (work it out from an age if they give their birth year), "m": month 1-12 or 0, "d": day or 0, "approx": true if the year is a guess, "s": the memory in one to four sentences, first person, in their own words, with no added facts, "feel": one of ${FEEL.join(', ')}, "who": array of people in it, "where": place or "", "tags": 1 to 3 themes of one or two words that could link it to other memories, "refl": a reflection of at most 35 words spoken to them as "you", in a ${TONES[set.tone].toLowerCase()} tone, built on one concrete detail and inventing nothing, "send": if this is a happy milestone shared with a living, named person old enough to receive a link (a wedding, a first kiss, a trip together, a child's birth shared with the other parent), that one person's name, otherwise ""}
 Use the same spelling as their other stars for people, places and themes, so that constellations form. If they describe pain or loss, be gentle and do not cheer them up. If they ask a question instead, answer it from their stars below and what this page does (Memories lists every star, Remix changes the look, Flyby is a slow tour, Labels hides the words, Share saves a picture or loop, and scrolling or pinching zooms from this second out to the cosmos), and say so when you do not know. If they ask who you are, say plainly that you are Claude, an AI. If they seem to be in danger, put care first and point them to someone who can help now.
 
-"astro": ${astro} When they show interest, return {"interest":"yes","sun":sign or "","moon":sign or "","rising":sign or ""} with English sign names (work the Sun sign out from a birthday if they give one). If they decline, return {"interest":"no"}. Never predict anything or give a horoscope. Otherwise null.
+${live ? '"drop": the ids of stars added in this conversation that they ask you to take back, otherwise null.\n\n"end": true only when they say goodbye or ask to stop talking.\n\n' : ''}"astro": ${astro} When they show interest, return {"interest":"yes","sun":sign or "","moon":sign or "","rising":sign or ""} with English sign names (work the Sun sign out from a birthday if they give one). If they decline, return {"interest":"no"}. Never predict anything or give a horoscope. Otherwise null.
 
 Today is ${new Date().toDateString()}.
 Their stars so far: ${JSON.stringify(mine.slice(-60).map(m => ({ t: m.t, y: m.y, who: m.who, where: m.where, tags: m.tags })))}
 Star on offer now: ${JSON.stringify(chat.stars.map(({ t, y, m, d, approx, s, feel, who, where, tags }) => ({ t, y, m, d, approx, s, feel, who, where, tags })))}
-A photo is attached: ${chat.photo ? 'yes' : 'no'}
+${live ? 'Stars added in this conversation: ' + JSON.stringify(kept().map(({ id, t, y, m, d, approx, s, feel, who, where, tags }) => ({ id, t, y, m, d, approx, s, feel, who, where, tags }))) + '\n' : ''}A photo is attached: ${chat.photo ? 'yes' : 'no'}
 The conversation:
 ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ? 'person' : 'claude']: m.text }))])}`;
   }
 
   async function send() {
     if (wait) return wait.abort(); const text = chat.box.trim(); if (!text) return boxEl?.focus();
-    if (hearing) await ear?.stop().catch(() => {}); const said = chat.box.trim(); chat.box = ''; if (boxEl) boxEl.value = '';
+    const l = live; if (l) { clearTimeout(l.timer); spoken = null; quiet(); if (l.partial) { l.skip = l.raw; l.partial = ''; } mode('thinking'); } const said = chat.box.trim(); chat.box = ''; if (boxEl) boxEl.value = '';
     chat.msgs.push({ me: true, text: said }); problem = ''; const c = wait = new AbortController(); saveChat(); drawChat?.();
     try {
       const s = sample ?? await Promise.race([ready, new Promise(r => setTimeout(r, 25000))]); if (c.signal.aborted) throw { code: 'cancelled' }; if (!s) throw { code: 'not_granted' };
       const got = await s.json(brief(), { signal: c.signal, cache: false }); if (!got || typeof got !== 'object') throw { code: 'invalid_json' };
       let say = typeof got.say === 'string' ? got.say.trim().slice(0, 1500) : ''; const raw = Array.isArray(got.stars) ? got.stars.slice(0, 12) : [], send = {}, stars = raw.map(x => { const c = clean({ ...x, id: newId(), photo: '', from: false, sent: false, type: '', con: '', del: 0 }); if (c && x.send && c.feel !== 'grief') { const p = c.who.find(w => low(w) === low(x.send)); if (p) send[c.id] = p; } return c; }).filter(Boolean);
-      if (raw.length && !stars.length) say = 'I can see it. Roughly what year was that, or how old were you?'; if (!say && !stars.length) throw { code: 'invalid_json' };
-      if (stars.length) { chat.stars = stars; chat.send = send; } chat.msgs.push({ me: false, text: say || 'Here is how it looks as a star.' }); if (say && open === 'add') speak(say);
+      if (l) capture(raw, got.drop); else if (raw.length && !stars.length) say = 'I can see it. Roughly what year was that, or how old were you?'; if (!say && !stars.length && !(l && got.end === true)) throw { code: 'invalid_json' };
+      if (l) { say ||= stars.length ? 'I’ve kept that one in your sky.' : 'I’ll be here whenever you’re ready.'; l.again = 0; } else if (stars.length) { chat.stars = stars; chat.send = send; } chat.msgs.push({ me: false, text: say || 'Here is how it looks as a star.' }); if (l) { if (live === l) aloud(say, l, got.end === true); } else if (say && open === 'add') speak(say);
       const a = got.astro; if (a && typeof a === 'object') { // opened, or put away for good, only by what the person said
         const was = JSON.stringify(set.astro), old = set.astro, pick = k => Object.hasOwn(SIGNS, String(a[k])) ? a[k] : old[k];
         if (a.interest === 'yes') set.astro = cleanAstro({ ...old, state: 'yes', sun: pick('sun'), moon: pick('moon'), rising: pick('rising') }); else if (a.interest === 'no') noZodiac(); else if (a.asked && !old.state) set.astro = cleanAstro({ ...old, state: 'asked' });
@@ -451,13 +531,14 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     } catch (e) {
       const at = chat.msgs.findLastIndex(m => m.me); chat.msgs.splice(at, 1); chat.box = said + (chat.box ? ' ' + chat.box : ''); if (boxEl) boxEl.value = chat.box;
       if (e?.code !== 'cancelled') problem = e?.code === 'not_granted' ? 'off' : e?.code === 'rate_limited' ? G() + ' needs a short rest. Your words are still here, so try again in a minute.' : 'That didn’t get through. Your words are still here, so try again.';
+      if (l && live === l) { if (!problem) { if (l.state === 'thinking') mode('listening'); } else if (e?.code !== 'not_granted' && e?.code !== 'rate_limited' && !l.again) { problem = ''; l.again = setTimeout(() => { if (live === l && !wait && l.state === 'thinking') send(); }, 900); } else endLive(); }
     }
     if (wait === c) wait = null; saveChat(); drawChat?.();
   }
   const noZodiac = () => { set.astro = cleanAstro({ state: 'no' }); if (set.group === 'sign') set.group = 'auto'; };
 
   function addStars() {
-    const list = chat.stars, before = { stars: list, photo: chat.photo }; if (!list.length) return; if (chat.photo) list[0].photo = chat.photo;
+    const list = chat.stars, before = { stars: list, photo: chat.photo }; if (!list.length) return; if (live) { chat.stars = []; capture(list); return drawChat?.(); } if (chat.photo) list[0].photo = chat.photo;
     const wiped = $('fClear')?.checked && !set.noEx; if (wiped) { set.noEx = true; putSet(); } list.forEach(put);
     chat.msgs.push({ me: false, text: list.length === 1 ? `“${list[0].t}” is in your sky now. What else comes to mind?` : `${list.length} new stars are in your sky now. What else comes to mind?` }); chat.stars = []; chat.photo = ''; saveChat();
     close(true); if (U.ok) U.time = null; refresh(); const lead = list.find(m => chat.send[m.id]) || list[0]; nextOffer(lead, chat.send[lead.id] || (list.length === 1 ? guess2(lead) : '')); chat.send = {}; if (list.length === 1) { fresh = list[0].id; card(fresh); } else if (offer) { offer.id = lead.id; card(lead.id); } else if (U.ok) U.overview();
@@ -483,30 +564,31 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
 
   function talk(ask) {
     const act = h('div', { class: 'act' }), log = h('div', { role: 'log', 'aria-live': 'polite', class: 'msgs' }, h('p', { class: 'says', text: HELLO })), extra = h('div', { class: 'extra' }), scroll = h('div', { class: 'log' }, log, extra);
-    const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: ask ? 'Tell me a memory, or ask me something…' : 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
-    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => { if (!ear) return; quiet(); if (hearing) ear.stop().catch(() => {}); else ear.start().catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { ear = null; talkUi(); mic.hidden = true; } else if (e?.code !== 'dismissed' && e?.code !== 'stopped') toast('The microphone did not start. Try again, or type instead.'); }); } }, icon(MIC));
-    const pic = h('button', { class: 'btn round', type: 'button', 'aria-label': 'Attach a photo', onclick: () => photo('chat') }), live = h('p', { class: 'guess', 'aria-hidden': 'true' });
+    const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: ask ? 'Tell me a memory, or ask me something…' : 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); if (live) clearTimeout(live.timer); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
+    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => live ? endLive() : begin() }, icon(MIC));
+    const pic = h('button', { class: 'btn round', type: 'button', 'aria-label': 'Attach a photo', onclick: () => photo('chat') }), hint = h('p', { class: 'guess', 'aria-hidden': 'true' });
     let shown = 0;
     const draw = () => {
       if (shown > chat.msgs.length) { while (log.children.length > 1 + chat.msgs.length) log.lastChild.remove(); shown = chat.msgs.length; }
       for (; shown < chat.msgs.length; shown++) log.append(h('p', { class: chat.msgs[shown].me ? 'mine' : 'says', text: chat.msgs[shown].text }));
-      const start = !chat.msgs.length && !chat.stars.length;
+      const start = !chat.msgs.length && !chat.stars.length && !live; fine.textContent = privacy();
       extra.replaceChildren(...[
         wait && h('p', { class: 'says dots', role: 'status', 'aria-label': G() + ' is thinking' }, h('i'), h('i'), h('i')),
         problem && h('div', { class: 'err', role: 'alert' }, problem === 'off' ? 'Claude is not available here right now. Your words are safe. ' : problem, problem === 'off' && h('button', { class: 'link', text: 'Use them in the manual form', onclick: () => { const w = chat.box; chat.box = ''; problem = ''; saveChat(); form(null, { ...blank(), id: '', who: [], s: w }); } })),
         start && h('div', { class: 'chips' }, [0, 1, 2].map(i => { const q = QUESTIONS[(qi + i) % QUESTIONS.length][0]; return h('button', { class: 'chip ask1', text: q, onclick: () => { chat.msgs.push({ me: false, text: q }); saveChat(); draw(); box.focus(); } }); })),
         chat.photo && !chat.stars.length && h('div', { class: 'row' }, h('img', { class: 'thumb', src: chat.photo, alt: 'Attached photo' }), h('button', { class: 'link', text: 'Remove photo', onclick: () => { chat.photo = ''; saveChat(); draw(); } })),
-        preview()].filter(Boolean));
+        captured(), preview()].filter(Boolean));
       go.replaceChildren(icon(wait ? 'M8 8h8v8H8z' : 'M12 19V5M6 11l6-6 6 6')); go.setAttribute('aria-label', wait ? 'Stop' : 'Send'); pic.classList.toggle('on', !!chat.photo);
       act.replaceChildren(...confirmBar()); fine.hidden = chat.stars.length > 0; again.hidden = !chat.msgs.length && !chat.stars.length;
-      requestAnimationFrame(() => { const p = extra.querySelector('.star'), last = log.lastChild; scroll.scrollTo({ top: p && !wait ? last.offsetTop - 12 : 1e6, behavior: U.calm ? 'auto' : 'smooth' }); });
+      requestAnimationFrame(() => { const p = extra.querySelector('.star:not(#got)'), last = log.lastChild; scroll.scrollTo({ top: p && !wait ? last.offsetTop - 12 : 1e6, behavior: U.calm ? 'auto' : 'smooth' }); });
     };
     pic.append(icon('M4 7h4l1.5-2h5L16 7h4v12H4zM12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z'));
-    const again = h('button', { class: 'link', type: 'button', text: 'Start fresh', onclick: () => { wait?.abort(); const old = chat; chat = { msgs: [], stars: [], photo: '', box: '', send: {} }; box.value = ''; problem = ''; saveChat(); draw(); toast('Conversation cleared', 'Undo', () => { chat = old; saveChat(); if (open === 'add') talk(); }); } });
+    const again = h('button', { class: 'link', type: 'button', text: 'Start fresh', onclick: () => { wait?.abort(); const old = chat; chat = { msgs: [], stars: [], photo: '', box: '', send: {}, got: [] }; box.value = ''; problem = ''; saveChat(); draw(); toast('Conversation cleared', 'Undo', () => { chat = old; saveChat(); if (open === 'add') talk(); }); } });
     const foot = h('div', { class: 'under' }, h('button', { class: 'link', type: 'button', text: 'Enter manually instead', onclick: () => form() }), again);
-    const fine = h('p', { class: 'fine', text: keptWhere() + (set.guide.name ? ` ${set.guide.name} is Claude, an AI, and` : ' Claude') + ' reads what you say here to shape the star. Nothing is added until you confirm.' });
-    panel('add', ask ? `Talk to ${G()}` : `Tell ${G()} a memory`, [scroll, act, h('div', { class: 'say' }, live, box, h('div', { class: 'tools' }, pic, mic, go)), foot, fine]);
-    P.classList.add('talk'); drawChat = draw; boxEl = box; micEl = mic; guess = live; draw(); if (matchMedia('(pointer:fine)').matches) box.focus({ preventScroll: true });
+    const privacy = () => keptWhere() + (set.guide.name ? ` ${set.guide.name} is Claude, an AI, and` : ' Claude') + ' reads what you say here to shape the star. ' + (live ? 'Stars join your sky as you talk, and you can remove any of them. The microphone stays on until you end the chat.' : ear ? 'Typed memories wait for you to confirm. When you talk out loud, stars are added as you go and you can remove any of them.' : 'Nothing is added until you confirm.');
+    const fine = h('p', { class: 'fine' });
+    panel('add', ask ? `Talk to ${G()}` : `Tell ${G()} a memory`, [scroll, act, h('div', { class: 'say' }, hint, box, h('div', { class: 'tools' }, pic, mic, go)), foot, fine]);
+    P.classList.add('talk'); drawChat = draw; boxEl = box; micEl = mic; guess = hint; liveUi(); draw(); if (matchMedia('(pointer:fine)').matches) box.focus({ preventScroll: true });
   }
 
   // shown in Remix only after someone has told Claude they enjoy astrology
@@ -686,8 +768,9 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   for (const b of document.querySelectorAll('.tool')) b.setAttribute('aria-label', b.dataset.tip);
   // beside the readout: the same two doors, without leaving the view
   const near = fn => () => { if (step >= 0) endTour(); if (open === 'share') close(true); stopPlay(); fn(); };
+  $('lvEnd').onclick = () => endLive();
   $('dAdd').onclick = near(() => add(true));
-  $('dTalk').onclick = near(() => { if (open !== 'add' || !$('mic')) { hush(); talk(true); } if (ear) $('mic').click(); });
+  $('dTalk').onclick = near(() => { if (live) return open === 'add' ? endLive() : talk(true); if (open !== 'add' || !$('mic')) { hush(); talk(true); } begin(); });
   if (U.ok) {
     U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); r.id ? card(r.id) : group(r.g); };
     U.onblur = () => { if (open === 'card' || open === 'group') close(true); };

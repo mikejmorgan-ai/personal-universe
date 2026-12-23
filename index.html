@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Personal Universe</title>
-<meta name="claude:search" content="Personal Universe, also called a memory constellation: an interactive 3D star map of a life. Each memory is a glowing star around the present moment, grouped into constellations by the people, places and feelings they share. Zoom from this second out to the cosmos, replay a life, add your own memories and photos by talking to Claude, change the mood, put the list in your own order, and save or share a still image or short looping video after a quick privacy check. A guide you name keeps you company, ambient sound can be switched on, and a star can be sent to a friend. Dark, cinematic look.">
+<meta name="claude:search" content="Personal Universe, also called a memory constellation: an interactive 3D star map of a life. Each memory is a glowing star around the present moment, grouped into constellations by the people, places and feelings they share. Zoom from this second out to the cosmos, replay a life, add your own memories and photos by talking out loud with Claude, change the mood, put the list in your own order, and save or share a still image or short looping video after a quick privacy check. A guide you name keeps you company, ambient sound is optional, and a star can be sent to a friend. Dark and cinematic.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bellefair&family=Hanken+Grotesk:wght@400;500;600&display=swap">
@@ -35,6 +35,8 @@
     <div id="tones" hidden></div>
   </div>
 </header>
+
+<div id="live" hidden><i></i><span id="lvText" role="status"></span><button id="lvEnd">End chat</button></div>
 
 <section id="intro" aria-live="polite">
 </section>
