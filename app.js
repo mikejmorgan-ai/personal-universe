@@ -60,16 +60,18 @@
 
   // ---- shared bits
   let toastT; function toast(text, label, fn) { const t = $('toast'); t.replaceChildren(h('span', { text }), ...(label ? [h('button', { text: label, onclick: () => { t.hidden = true; fn(); } })] : [])); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, label ? 9000 : 4500); }
+  const stateLine = () => (set.name ? set.name + '. ' : '') + $('status').textContent;
   function status() {
     const n = Object.values(own).filter(m => !m.del).length;
     $('uname').textContent = set.name || 'Personal Universe';
     $('status').textContent = !n ? (set.noEx ? 'An empty sky' : gift ? 'A star for you' : 'An example life') : `${n === 1 ? '1 memory' : n + ' memories'}, saved ${where === 'account' ? 'privately' : 'in this browser'}`;
-    $('bClear').hidden = set.noEx || !$('intro').hidden;
+    document.body.classList.toggle('exploring', $('intro').hidden && U.ok); // the title belongs to the welcome; the Memories panel repeats this line
+    const l = $('lStatus'); if (l) l.textContent = stateLine();
   }
   function theme() { const m = MOODS[set.mood], r = document.documentElement.style; for (const [k, v] of Object.entries({ deep: m.deep, panel: m.panel, ink: m.ink, soft: m.soft, accent: m.accent, on: m.on })) r.setProperty('--' + k, v); }
   function labelsUi() { $('bLabels').setAttribute('aria-pressed', String(set.names !== false)); if (U.ok) U.labels = set.names !== false; }
   function refresh() {
-    theme(); const list = memories(); if (U.ok) U.load(list, set); ticks(); status(); labelsUi();
+    theme(); talkUi(); const list = memories(); if (U.ok) U.load(list, set); ticks(); status(); labelsUi();
     $('empty').hidden = list.length > 0 || !$('intro').hidden || open === 'add'; $('dock').hidden = !$('intro').hidden || !list.length; shift();
   }
   const reflection = m => { if (m.refl) return m.refl; const set3 = REFLECT[set.tone], a = agoOf(m), l = set3[hash(m.id + m.t) % set3.length]; return l.replace('{ago}', a).replace('{Ago}', a[0].toUpperCase() + a.slice(1)) + (set.tone === 'playful' ? '' : ' ' + FEELLINE[m.feel]); };
@@ -82,7 +84,7 @@
     P.classList.remove('talk'); P.hidden = false; P.scrollTop = same && keep ? y : 0; document.body.classList.add('sheet'); $('empty').hidden = true; shift(); if (!keep) $('pTitle').focus({ preventScroll: true });
   }
   function close(stay) { dropRow?.(); if (open === 'share') endStudio(); if (open === 'add') hush(); open = null; P.hidden = true; P.replaceChildren(); document.body.classList.remove('sheet'); $('empty').hidden = memories().length > 0 || !$('intro').hidden; shift(); if (!stay && U.ok && U.focused) U.overview(); if (back?.isConnected) back.focus({ preventScroll: true }); }
-  function shift() { if (!U.ok) return; const p = P.hidden || document.body.classList.contains('touring') && innerWidth < 641 ? null : P.getBoundingClientRect(); const low = innerWidth <= 640, intro = !$('intro').hidden; U.floor = p && low ? 0 : intro || !$('empty').hidden ? innerHeight * .42 : step >= 0 ? 330 : 165; U.offset(p && !low ? 200 : 0, p && low ? innerHeight * .29 : intro || step >= 0 ? innerHeight * .13 : innerHeight * .06); }
+  function shift() { for (const [id, n] of [['bList', 'list'], ['bRemix', 'remix'], ['bShare', 'share'], ['bAdd', 'add']]) $(id).setAttribute('aria-expanded', String(open === n && !P.hidden)); if (!U.ok) return; const p = P.hidden || document.body.classList.contains('touring') && innerWidth < 641 ? null : P.getBoundingClientRect(); const low = innerWidth <= 640, intro = !$('intro').hidden; U.floor = p && low ? 0 : intro || !$('empty').hidden ? innerHeight * .42 : step >= 0 ? 330 : 165; U.offset(p && !low ? 200 : 0, p && low ? innerHeight * .29 : intro || step >= 0 ? innerHeight * .13 : innerHeight * .06); }
 
   // painted stand-in for a photo, unique to each memory
   function art(m) {
@@ -158,9 +160,10 @@
       mine.replaceChildren(...(reordered() ? [h('button', { class: 'link', text: 'Reset to timeline order', onclick: () => { set.order = []; putSet(); draw(); said.textContent = 'Back in timeline order'; $('pTitle').focus({ preventScroll: true }); } }), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'lFly', checked: set.flyOrder, onchange: e => { set.flyOrder = e.target.checked; putSet(); } }), 'Flyby follows this order')] : [])); mine.hidden = !mine.childNodes.length;
     };
     panel('list', 'Memories', [
+      h('div', { class: 'state' }, h('p', { class: 'soft', id: 'lStatus', text: stateLine() }), !set.noEx && h('button', { class: 'link', id: 'bClear', text: 'Clear the example stars', onclick: clearEx })),
       memories().length > 5 && h('input', { type: 'search', id: 'find', placeholder: 'Search a name, place or year', 'aria-label': 'Search memories', oninput: e => { q = e.target.value; draw(); } }), mine, out, said,
       h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Add memory', onclick: () => add() })),
-      h('div', { class: 'foot' }, set.noEx ? h('button', { class: 'link', text: 'Show the example stars', onclick: () => { set.noEx = false; putSet(); refresh(); listPanel(); } }) : h('button', { class: 'link', text: 'Clear the example stars', onclick: clearEx }), h('button', { class: 'link', text: 'Take the tour again', onclick: () => { close(); tour(0); } }), h('button', { class: 'link', text: 'Open a star link', onclick: pasteStar })),
+      h('div', { class: 'foot' }, set.noEx && h('button', { class: 'link', text: 'Show the example stars', onclick: () => { set.noEx = false; putSet(); refresh(); listPanel(); } }), h('button', { class: 'link', text: 'Take the tour again', onclick: () => { close(); tour(0); } }), h('button', { class: 'link', text: 'Open a star link', onclick: pasteStar })),
     ]); draw();
   }
   // One row follows the pointer and the others make room. Nothing is saved until it is let go.
@@ -202,8 +205,8 @@
   const blank = () => ({ t: '', y: '', m: 0, d: '', approx: false, s: '', feel: 'joy', who: '', where: '', photo: '' });
   const saveDraft = () => { if (!draft.id) try { sessionStorage.setItem(DRAFT, JSON.stringify(draft)); } catch {} };
   const fill = m => ({ ...m, who: m.who.join(', '), d: m.d || '', s0: m.s });
-  function form(m, star) { // m edits a star already in the sky; star is a suggestion from the conversation
-    hush(); $('intro').hidden || leaveIntro(true); if (U.ok && !m && U.focused) U.overview();
+  function form(m, star, stay) { // m edits a star already in the sky; star is a suggestion from the conversation
+    hush(); $('intro').hidden || leaveIntro(true); if (U.ok && !m && U.focused && !stay) U.overview();
     if (m) draft = fill(m); else if (star) { draft = { ...fill(star), id: '', star: star.id, photo: star.photo || '' }; saveDraft(); } else { try { draft = { ...blank(), ...JSON.parse(sessionStorage.getItem(DRAFT)) }; } catch { draft = blank(); } }
     const bind = (k, get = e => e.target.value) => ({ value: String(draft[k]), oninput: e => { draft[k] = get(e); saveDraft(); } });
     const field = (label, el) => h('label', {}, label, el);
@@ -275,7 +278,7 @@
       const line = readyLine(), cut = line.indexOf('. ') + 1;
       $('intro').replaceChildren(...[gifted, h('h1', { text: set.guide.name ? line.slice(0, cut) : 'Every memory is a star' }), h('p', { text: set.guide.name ? line.slice(cut + 1) : line }),
         h('div', { class: 'row' }, h('button', { class: 'btn main', id: 'iTell', text: 'Share a memory', onclick: () => add() }), h('button', { class: 'btn', id: 'iTour', text: 'Show me around', onclick: () => tour(0) }), h('button', { class: 'btn', id: 'iFree', text: 'Explore on my own', onclick: () => leaveIntro() })),
-        hear(line), !set.noEx && !gift && h('small', { text: 'You are looking at ten example memories. Clear them whenever you like.' })].filter(Boolean));
+        hear(line), !set.noEx && !gift && h('small', { text: 'You are looking at ten example memories. Clear them whenever you like, under Memories.' })].filter(Boolean));
     }
   }
 
@@ -285,7 +288,7 @@
     $('tones').replaceChildren(h('fieldset', {}, h('legend', { text: 'Ambient sound' }), row(528, '528 Hz', 'Warm, uplifting'), row(432, '432 Hz', 'Grounded, spacious'), row(639, '639 Hz', 'Connection, people'), row(0, 'Off', '')),
       ...(canSpeak() ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'cVoice', checked: set.guide.voice, onchange: e => setVoice(e.target.checked, `I’m ${G()}. I’ll read to you from here.`) }), `Hear ${G()} speak`)] : []));
   }
-  function toneUi() { $('soundText').textContent = Sound.hz ? Sound.hz + ' Hz' : 'Sound'; $('bSound').classList.toggle('on', !!Sound.hz); $('bSound').setAttribute('aria-label', Sound.hz ? `Ambient sound, ${Sound.hz} hertz` : 'Ambient sound, off'); if (U.ok) U.pulse = !!Sound.hz; }
+  function toneUi() { $('bSound').dataset.tip = Sound.hz ? `Sound, ${Sound.hz} Hz` : 'Sound'; $('bSound').classList.toggle('on', !!Sound.hz); $('bSound').setAttribute('aria-label', Sound.hz ? `Ambient sound, ${Sound.hz} hertz` : 'Ambient sound, off'); if (U.ok) U.pulse = !!Sound.hz; }
   $('bLabels').onclick = () => { set.names = !set.names; putSet(); labelsUi(); if (open === 'remix') remix(true); };
   const shutTones = () => { $('tones').hidden = true; $('bSound').setAttribute('aria-expanded', 'false'); };
   $('bSound').onclick = () => { if (!$('tones').hidden) return shutTones(); tones(); $('tones').hidden = false; $('bSound').setAttribute('aria-expanded', 'true'); ($('tones').querySelector(`[value="${Sound.hz || set.tone0}"]`) || $('tones').querySelector('input')).focus({ preventScroll: true }); };
@@ -390,15 +393,17 @@
   const saveChat = () => { chat.msgs = chat.msgs.slice(-40); try { sessionStorage.setItem(CHAT, JSON.stringify(chat)); } catch {} };
   const keptWhere = () => where === 'account' ? 'Your stars are saved in your own private space.' : 'Your stars are saved in this browser only.';
   const starting = () => !set.noEx && h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fClear', checked: wipeEx, onchange: e => { wipeEx = e.target.checked; } }), 'Clear the example stars');
-  function add() { fresh = null; if (sample === null) return form(); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused) U.overview(); talk(); }
+  function add(stay) { fresh = null; if (sample === null) return form(null, null, stay); hush(); $('intro').hidden || leaveIntro(true); if (U.ok && U.focused && !stay) U.overview(); talk(); }
+  function talkUi() { const b = $('dTalk'), n = `Talk to ${G()}`; b.hidden = sample === null; b.dataset.tip = n; b.setAttribute('aria-label', n); $('talkIcon').setAttribute('d', ear ? MIC : 'M4 5h16v11.5h-9L6.5 20v-3.5H4z'); }
+  const MIC = 'M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3';
 
   // speech, where Claude offers it
   let ear = null, hearing = false, boxEl = null, micEl = null, guess = null;
   function listenWith(d) {
-    if (!d) return; ear = d; if (micEl) micEl.hidden = false;
+    if (!d) return; ear = d; talkUi(); if (micEl) micEl.hidden = false;
     d.onFinal(({ text }) => { chat.box = (chat.box + text).replace(/^\s+/, ''); if (boxEl) { boxEl.value = chat.box; boxEl.scrollTop = 1e6; } saveChat(); });
     d.onPartial(({ text }) => { if (guess) guess.textContent = text; });
-    d.onState(({ state, reason }) => { hearing = state !== 'idle'; if (micEl) { micEl.classList.toggle('on', hearing); micEl.setAttribute('aria-pressed', String(hearing)); micEl.setAttribute('aria-label', hearing ? 'Stop listening' : 'Speak'); } if (guess && !hearing) guess.textContent = ''; if (reason === 'unavailable' || reason === 'not_granted') { ear = null; if (micEl) micEl.hidden = true; } });
+    d.onState(({ state, reason }) => { hearing = state !== 'idle'; if (micEl) { micEl.classList.toggle('on', hearing); micEl.setAttribute('aria-pressed', String(hearing)); micEl.setAttribute('aria-label', hearing ? 'Stop listening' : 'Speak'); } if (guess && !hearing) guess.textContent = ''; if (reason === 'unavailable' || reason === 'not_granted') { ear = null; talkUi(); if (micEl) micEl.hidden = true; } });
   }
   function hush() { drawChat = null; boxEl = micEl = guess = null; if (hearing) ear?.stop().catch(() => {}); }
 
@@ -416,7 +421,7 @@ Reply with only a JSON object: {"say": string, "stars": array or null, "astro": 
 
 "stars": offer a star as soon as you know what happened and roughly when. Do not interview them: one short question is enough if the time is missing, and none if you can estimate it. If they tell several separate memories, return each one, at most 12. Never offer to send or share anything, since the page does that. If a star is already on offer and they correct or add something, return the full updated star. Return null when nothing about the offered star changes, or when you cannot make one yet. Each star:
 {"t": title of 2 to 5 words, "y": year as a number (work it out from an age if they give their birth year), "m": month 1-12 or 0, "d": day or 0, "approx": true if the year is a guess, "s": the memory in one to four sentences, first person, in their own words, with no added facts, "feel": one of ${FEEL.join(', ')}, "who": array of people in it, "where": place or "", "tags": 1 to 3 themes of one or two words that could link it to other memories, "refl": a reflection of at most 35 words spoken to them as "you", in a ${TONES[set.tone].toLowerCase()} tone, built on one concrete detail and inventing nothing, "send": if this is a happy milestone shared with a living, named person old enough to receive a link (a wedding, a first kiss, a trip together, a child's birth shared with the other parent), that one person's name, otherwise ""}
-Use the same spelling as their other stars for people, places and themes, so that constellations form. If they describe pain or loss, be gentle and do not cheer them up. If they ask who you are, say plainly that you are Claude, an AI. If they seem to be in danger, put care first and point them to someone who can help now.
+Use the same spelling as their other stars for people, places and themes, so that constellations form. If they describe pain or loss, be gentle and do not cheer them up. If they ask a question instead, answer it from their stars below and what this page does (Memories lists every star, Remix changes the look, Flyby is a slow tour, Labels hides the words, Share saves a picture or loop, and scrolling or pinching zooms from this second out to the cosmos), and say so when you do not know. If they ask who you are, say plainly that you are Claude, an AI. If they seem to be in danger, put care first and point them to someone who can help now.
 
 "astro": ${astro} When they show interest, return {"interest":"yes","sun":sign or "","moon":sign or "","rising":sign or ""} with English sign names (work the Sun sign out from a birthday if they give one). If they decline, return {"interest":"no"}. Never predict anything or give a horoscope. Otherwise null.
 
@@ -476,10 +481,10 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
 
   const confirmBar = () => chat.stars.length ? [starting(), h('button', { class: 'btn main', id: 'confirm', disabled: !!wait, text: chat.stars.length === 1 ? 'Add this star to my universe' : `Add these ${chat.stars.length} stars to my universe`, onclick: addStars })].filter(Boolean) : [];
 
-  function talk() {
+  function talk(ask) {
     const act = h('div', { class: 'act' }), log = h('div', { role: 'log', 'aria-live': 'polite', class: 'msgs' }, h('p', { class: 'says', text: HELLO })), extra = h('div', { class: 'extra' }), scroll = h('div', { class: 'log' }, log, extra);
-    const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
-    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => { if (!ear) return; quiet(); if (hearing) ear.stop().catch(() => {}); else ear.start().catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { ear = null; mic.hidden = true; } else if (e?.code !== 'dismissed' && e?.code !== 'stopped') toast('The microphone did not start. Try again, or type instead.'); }); } }, icon('M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3'));
+    const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: ask ? 'Tell me a memory, or ask me something…' : 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
+    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => { if (!ear) return; quiet(); if (hearing) ear.stop().catch(() => {}); else ear.start().catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { ear = null; talkUi(); mic.hidden = true; } else if (e?.code !== 'dismissed' && e?.code !== 'stopped') toast('The microphone did not start. Try again, or type instead.'); }); } }, icon(MIC));
     const pic = h('button', { class: 'btn round', type: 'button', 'aria-label': 'Attach a photo', onclick: () => photo('chat') }), live = h('p', { class: 'guess', 'aria-hidden': 'true' });
     let shown = 0;
     const draw = () => {
@@ -500,7 +505,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     const again = h('button', { class: 'link', type: 'button', text: 'Start fresh', onclick: () => { wait?.abort(); const old = chat; chat = { msgs: [], stars: [], photo: '', box: '', send: {} }; box.value = ''; problem = ''; saveChat(); draw(); toast('Conversation cleared', 'Undo', () => { chat = old; saveChat(); if (open === 'add') talk(); }); } });
     const foot = h('div', { class: 'under' }, h('button', { class: 'link', type: 'button', text: 'Enter manually instead', onclick: () => form() }), again);
     const fine = h('p', { class: 'fine', text: keptWhere() + (set.guide.name ? ` ${set.guide.name} is Claude, an AI, and` : ' Claude') + ' reads what you say here to shape the star. Nothing is added until you confirm.' });
-    panel('add', `Tell ${G()} a memory`, [scroll, act, h('div', { class: 'say' }, live, box, h('div', { class: 'tools' }, pic, mic, go)), foot, fine]);
+    panel('add', ask ? `Talk to ${G()}` : `Tell ${G()} a memory`, [scroll, act, h('div', { class: 'say' }, live, box, h('div', { class: 'tools' }, pic, mic, go)), foot, fine]);
     P.classList.add('talk'); drawChat = draw; boxEl = box; micEl = mic; guess = live; draw(); if (matchMedia('(pointer:fine)').matches) box.focus({ preventScroll: true });
   }
 
@@ -519,7 +524,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     const pickOne = (title, obj, k) => h('fieldset', {}, h('legend', { text: title }), h('div', { class: 'chips' }, Object.entries(obj).map(([v, n]) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: k, value: v, checked: set[k] === v, onchange: () => { set[k] = v; upd(false); } }), n))));
     const check = (label, k) => h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'c' + k, checked: !!set[k], onchange: e => { set[k] = e.target.checked; upd(false); } }), label);
     const name = h('input', { type: 'text', id: 'xName', maxlength: 60, placeholder: 'Personal Universe', oninput: e => { set.name = e.target.value.trim(); putSet(); status(); } }); name.value = set.name;
-    const guideName = h('input', { type: 'text', id: 'xGuide', maxlength: 24, placeholder: 'Nova, Lumen, Echo…', oninput: e => { set.guide = { ...set.guide, name: e.target.value.trim(), skip: true }; putSet(); } }); guideName.value = set.guide.name;
+    const guideName = h('input', { type: 'text', id: 'xGuide', maxlength: 24, placeholder: 'Nova, Lumen, Echo…', oninput: e => { set.guide = { ...set.guide, name: e.target.value.trim(), skip: true }; putSet(); talkUi(); } }); guideName.value = set.guide.name;
     panel('remix', 'Remix this universe', [
       h('fieldset', {}, h('legend', { text: 'Mood' }), h('div', { class: 'moods' }, Object.entries(MOODS).map(([k, m]) => h('button', { class: 'mood' + (set.mood === k ? ' on' : ''), 'aria-pressed': String(set.mood === k), text: m.name, style: `background:radial-gradient(circle at 72% 30%,${m.feel[0]} 0 2px,transparent 3px),radial-gradient(circle at 80% 20%,${m.neb[2]}aa,transparent 45%),radial-gradient(circle at 20% 80%,${m.neb[1]},transparent 65%),radial-gradient(circle at 75% 55%,${m.neb[0]},transparent 70%),${m.deep}`, onclick: () => { set.mood = k; upd(); } })))),
       h('div', { class: 'row' }, h('button', { class: 'btn main', text: 'Surprise me', onclick: () => { const r = Math.random, o = Object.keys(MOODS).filter(k => k !== set.mood); set.mood = o[r() * o.length | 0]; set.seed = 1 + (r() * 1e6 | 0); set.density = .6 + r() * 1.2; set.glow = .7 + r() * .7; set.nebula = .7 + r() * .6; upd(); } }), h('button', { class: 'btn', text: 'New nebula', onclick: () => { set.seed = 1 + (Math.random() * 1e6 | 0); upd(false); } })),
@@ -625,7 +630,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   function stopPlay() { if (playing) { playing = null; playIcon(false); } }
   $('play').onclick = () => { if (playing) return stopPlay(); if (!memories().length) return; if (open) close(true); const [a, b] = span0(); if (U.time == null) { U.time = a; } lit = new Set(memories().filter(m => yearOf(m) < U.time).map(m => m.id)); playing = { a, b, line: '' }; playIcon(true); U.overview(.5); };
   // ---- flyby: a slow drift from the far view to now. Any touch, scroll or key hands the camera back.
-  const flyUi = on => { $('flyText').textContent = on ? 'Stop' : 'Flyby'; $('bFly').classList.toggle('on', on); $('bFly').setAttribute('aria-label', on ? 'Stop the flyby' : 'Flyby, a slow tour of this universe'); document.body.classList.toggle('flying', on); };
+  const flyUi = on => { $('bFly').dataset.tip = on ? 'Stop flyby' : 'Flyby'; $('bFly').classList.toggle('on', on); $('bFly').setAttribute('aria-label', on ? 'Stop the flyby' : 'Flyby, a slow tour of this universe'); document.body.classList.toggle('flying', on); };
   function flyby() {
     if (U.flight) return U.land(true);
     if (!U.ok || !memories().length) return toast('Add a memory first, then you can fly through it.');
@@ -657,7 +662,6 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   };
 
   // ---- first visit
-  $('bClear').onclick = clearEx;
   function leaveIntro(quiet) { keepGift(); $('intro').hidden = true; if (!set.seen) { set.seen = true; putSet(); } refresh(); if (!quiet && U.ok) U.overview(1.2); }
   const eldest = () => sorted()[Math.min(1, memories().length - 1)];
   $('source').hidden = !REPO; if (REPO) $('source').href = REPO;
@@ -679,7 +683,11 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
 
   const tool = (id, name, fn) => $(id).onclick = () => { if (step >= 0) endTour(); if (!$('intro').hidden) leaveIntro(true); stopPlay(); open === name ? close() : (open === 'share' && close(true), fn()); };
   tool('bList', 'list', listPanel); tool('bRemix', 'remix', () => remix()); tool('bShare', 'share', () => studio(U.ok ? U.focused?.g : null)); tool('bAdd', 'add', () => add());
-  for (const b of document.querySelectorAll('.tool')) { const n = b.querySelector('span')?.textContent || 'Share'; b.setAttribute('aria-label', n); b.title = n; }
+  for (const b of document.querySelectorAll('.tool')) b.setAttribute('aria-label', b.dataset.tip);
+  // beside the readout: the same two doors, without leaving the view
+  const near = fn => () => { if (step >= 0) endTour(); if (open === 'share') close(true); stopPlay(); fn(); };
+  $('dAdd').onclick = near(() => add(true));
+  $('dTalk').onclick = near(() => { if (open !== 'add' || !$('mic')) { hush(); talk(true); } if (ear) $('mic').click(); });
   if (U.ok) {
     U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (open === 'card' || open === 'group') close(); return; } stopPlay(); r.id ? card(r.id) : group(r.g); };
     U.onblur = () => { if (open === 'card' || open === 'group') close(true); };
@@ -699,7 +707,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   toneUi();
   if (window.claude?.use) {
     connect();
-    ready = window.claude.use('sample').catch(() => null).then(s => { sample = s; if (open === 'card' && U.focused?.id) card(U.focused.id, true); drawChat?.(); return s; });
+    ready = window.claude.use('sample').catch(() => null).then(s => { sample = s; talkUi(); if (open === 'card' && U.focused?.id) card(U.focused.id, true); drawChat?.(); return s; });
     tts = undefined; window.claude.use('tts').catch(() => null).then(t => { tts = t || null; tts?.onState(({ state }) => talkingNow(state !== 'idle')); voiceUi(); });
     window.claude.use('dictation').then(listenWith).catch(() => {});
     window.claude.use('downloads').then(s => { saver = s; }).catch(() => {});
