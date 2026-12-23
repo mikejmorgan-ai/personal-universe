@@ -16,6 +16,12 @@ Inside a Claude artifact the page also uses the `sample`, `db`, `user`, `downloa
 
 Invitations and star links point at the address in `LINK`, near the guide section of `app.js`. Change it if you host your own copy.
 
+## Talking out loud
+
+One press on the microphone starts a chat that runs by itself: it listens, sends after a pause of about two seconds, speaks the reply, and listens again until someone ends it, says goodbye, or stays quiet for three minutes. The status pill always shows what it is doing.
+
+Claude artifacts only open the microphone from a press, and block the Claude voice while it is open. So the microphone stays open for the whole chat, everything heard while the guide speaks is thrown away, and the reply uses a voice on the person's own device. The timings sit together above `heard` in `app.js`.
+
 ## Sharing
 
 Pictures, loops, messages and star links all pass one question first: hide all labels, redact sensitive info, or share as is. Redacting swaps titles for general themes and removes names, places and exact dates. The link in a message opens a new universe and never holds anyone's memories. The two things that skip the question are the fixed one-line invitation, which holds nothing personal, and the private backup file in Remix.
@@ -42,7 +48,7 @@ Ideas, fixes and new moods are welcome. Open an issue or a pull request. A few t
 - Time is the main structure. Distance from the center always means how long ago.
 - The Memories list can be dragged into any order. That order is only for the list and Flyby, and never changes a date or a distance.
 - Nothing leaves the page without the privacy question.
-- Nothing is saved until the person confirms it.
+- Typed memories are saved only when the person confirms them. In a chat out loud, stars are added as the person talks, each with an Undo.
 - Sound and voice stay off until someone asks for them.
 - A star link holds a title, a date and an optional note, and nothing else. Nothing is sent automatically.
 - The zodiac layer stays invisible unless someone says they want it.
