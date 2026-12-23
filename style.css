@@ -14,15 +14,14 @@ button{cursor:pointer}
 #labels{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 #labels i{position:absolute;left:0;top:0;font-style:normal;white-space:nowrap;will-change:transform;text-shadow:0 0 8px var(--deep),0 1px 3px var(--deep)}
 #labels .mem{font-size:14px;font-weight:500}
+#labels .who{font-size:13px;font-weight:600;color:var(--ink);opacity:.9}
 #labels .group{font:22px/1 var(--serif);color:var(--accent)}
 #labels .ring{font-size:13px;color:var(--soft)}
 
 #top{position:fixed;inset:0 0 auto;z-index:4;display:flex;justify-content:center;padding:12px 20px;pointer-events:none}
 #wrap{position:relative;pointer-events:auto}
-#brand{position:absolute;left:22px;top:17px;display:grid;max-width:calc((100vw - 720px)/2);text-shadow:0 0 10px var(--deep),0 1px 3px var(--deep);transition:opacity 1.1s,visibility 1.1s}
-#brand strong{font:400 25px/1.1 var(--serif);overflow-wrap:anywhere}
-#brand span{font-size:13px;color:var(--soft)}
-body.exploring #brand{opacity:0;visibility:hidden}
+#brand{display:none}
+body.opening #top,body.opening #labels,body.cinema #top,body.cinema #dock :is(.line,.scale,.mini){opacity:0;visibility:hidden}#top,#labels,.line,.scale,.mini{transition:opacity .9s,visibility .9s}
 #bar{display:flex;gap:6px;padding:5px;border-radius:28px}.set{display:flex;gap:4px;align-items:center}.set+.set{border-left:1px solid var(--edge);padding-left:6px}
 .tog{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;text-decoration:none}
 .tog,#bar .tool:not(.main){background:none;border:1px solid transparent;color:var(--silver)}
@@ -58,8 +57,9 @@ kbd{font:600 14px/1 var(--sans,inherit);font-family:inherit;display:inline-block
   background:linear-gradient(transparent,color-mix(in srgb,var(--deep) 88%,transparent) 55%);pointer-events:none}
 #intro>*,#empty>*{pointer-events:auto}
 #intro h1,#empty h1,#fail h1{font:400 clamp(36px,6vw,52px)/1.05 var(--serif);text-wrap:balance}
-#intro p,#empty p{max-width:52ch;font-size:17px;text-wrap:pretty}
-#intro small{font-size:13px;color:var(--soft)}
+#intro p,#empty p{max-width:52ch;font-size:17px;text-wrap:balance}
+#intro{padding-bottom:max(13vh,104px)}/* Claude shows its own sign-in notice along the bottom edge */
+#intro h1{font-size:clamp(40px,7vw,76px);text-shadow:0 2px 34px var(--deep)}#intro small{font-size:14px;color:var(--soft);text-wrap:balance}#intro small .link{display:block;margin:0 auto;min-height:0;padding:10px 4px;font-size:inherit}#intro .btn{min-height:50px;padding:12px 24px;border-radius:25px;font-size:17px}#intro .main{--tint:color-mix(in srgb,var(--accent) 62%,transparent)}
 #intro .row,#empty .row{justify-content:center;margin-top:6px}
 #tour{position:fixed;left:50%;bottom:200px;translate:-50% 0;width:min(500px,calc(100% - 32px));display:grid;gap:14px;border-radius:18px;padding:18px 20px}
 #tour p{font-size:17px;text-wrap:pretty}
@@ -180,10 +180,9 @@ progress{width:100%;height:6px;accent-color:var(--accent)}
 
 @media(min-width:641px){body.sheet #dock,body.sheet #tour{left:calc((100% - 400px)/2);width:min(720px,calc(100% - 400px))}body.sheet #tour{width:min(500px,calc(100% - 432px))}}
 .tool.icon{width:44px;padding:0;justify-content:center}
-@media(max-width:1080px){#brand{left:50%;top:76px;translate:-50% 0;text-align:center;max-width:calc(100vw - 32px)}}
 @media(max-width:760px){.tool span{display:none}.tool{width:44px;padding:0;justify-content:center}}
 @media(max-width:640px){
-  #top{padding:10px 12px}#brand{top:74px;width:max-content}#read{font-size:14px}#wrap{width:100%;max-width:440px}#bar{gap:3px;padding:4px}.set{gap:0;flex:1 1 auto}.set+.set{padding-left:3px}#bar .tog,#bar .tool{flex:1 1 40px;width:auto;border-radius:22px}
+  #top{padding:10px 12px}#read{font-size:14px}#wrap{width:100%;max-width:440px}#bar{gap:3px;padding:4px}.set{gap:0;flex:1 1 auto}.set+.set{padding-left:3px}#bar .tog,#bar .tool{flex:1 1 40px;width:auto;border-radius:22px}
   #dock{padding:0 14px 8px}
   #panel{inset:auto 0 0;width:auto;max-height:64%;border-radius:20px 20px 0 0;padding:18px 18px 24px}
   body.studio #panel{max-height:calc(100% - 72px)}
@@ -195,7 +194,7 @@ progress{width:100%;height:6px;accent-color:var(--accent)}
   body.sheet.touring #dock{display:block}
   #stops button{padding-inline:4px}
 }
-@media(max-height:560px){#read span{display:none}#brand{display:none}#tour{bottom:140px}#intro{padding-top:40px}}
+@media(max-height:560px){#read span{display:none}#tour{bottom:140px}#intro{padding-top:40px}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--tint:color-mix(in srgb,var(--panel) 93%,transparent);--sheer:var(--tint)}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--tint:var(--panel);--sheer:var(--panel);--frost:none;--edge:rgba(230,240,255,.5)}.btn,#bar,.mini,#panel,#tour,#toast,#live,#play,#tones{backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

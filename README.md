@@ -2,6 +2,24 @@
 
 An interactive 3D star map of a life. Now burns at the center, and every memory is a star: the farther out it sits, the longer ago it happened. Memories that share people, places or themes gather into constellations.
 
+## The opening
+
+A first visit shows the galaxy, one line and two ways in: watch the flyby, or add a first memory. Neither is required, and "Look around first" skips both. The flyby stops on any press. The bottom edge is kept clear because Claude shows its own sign-in notice there. The guide asks what to be called the first time someone goes to talk with it.
+
+## Where a star sits
+
+Nothing about a star's place is only decoration:
+
+- **Distance** from the center is how long ago it happened.
+- **Direction** is its constellation. Inside one, the stars run in the order things happened, so moments close in time sit side by side.
+- **Height** is how the memory feels now, set in `RISE` in `data.js`. Wonder, joy and love rise, peace rests on the horizon, longing and grief lie deeper. Changing the feeling moves the star.
+
+A small amount of scatter keeps neighbors from overlapping.
+
+## People
+
+Up to eight of the people named most often in someone's memories get a ringed star of their own, joined by a thread to every memory they share. Pressing one lists those memories, and the flyby stops at the closest person. Redacted pictures never name them, and Remix can turn them off.
+
 ## Run it
 
 There is no build step.
@@ -73,7 +91,7 @@ A project key opens the report form on the page, and needs your site's address o
 
 Ideas, fixes and new moods are welcome. Open an issue or a pull request. A few things to keep:
 
-- Time is the main structure. Distance from the center always means how long ago.
+- Time is the main structure. Distance from the center always means how long ago, direction means its constellation, and height means how it feels.
 - The Memories list can be dragged into any order. That order is only for the list and Flyby, and never changes a date or a distance.
 - Nothing leaves the page without the privacy question.
 - Typed memories are saved only when the person confirms them. In a chat out loud, stars are added as the person talks, each with an Undo.
@@ -83,7 +101,7 @@ Ideas, fixes and new moods are welcome. Open an issue or a pull request. A few t
 - Keep the `personal-universe-1` storage key and the shape of a saved memory, so nobody loses their stars.
 - Respect reduced motion, and check a phone-sized screen.
 
-The example memories are fictional. Please do not put real people's memories in issues.
+The fourteen example memories, and the people in them, are fictional. Please do not put real people's memories in issues.
 
 ## License
 
