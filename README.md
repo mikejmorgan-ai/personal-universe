@@ -22,9 +22,9 @@ Invitations and star links point at the address in `LINK`, near the guide sectio
 | --- | --- |
 | `index.html` | The page and its controls |
 | `style.css` | The glass look, layout and phone sizes |
-| `data.js` | Moods, feelings, example memories, guided questions, constellation rules and zodiac seasons |
+| `data.js` | Moods, feelings, star types, example memories, guided questions, constellation rules and zodiac seasons |
 | `shaders.js` | The glow, nebula and galaxy shaders |
-| `universe.js` | The 3D scene, camera and labels |
+| `universe.js` | The 3D scene, camera, flyby and labels |
 | `sound.js` | The optional ambient pad, made with the Web Audio API |
 | `app.js` | The guide, star links, saving, panels, the conversation, the manual form, Remix and sharing |
 | `three.min.js` | Three.js r160 (MIT license, included unchanged) |
