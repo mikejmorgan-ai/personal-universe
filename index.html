@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Personal Universe</title>
-<meta name="claude:search" content="Personal Universe, also called a memory constellation: an interactive 3D star map of a life. Each memory is a glowing star around the present moment, grouped into constellations by the people, places and feelings they share. Zoom from the current second out to the whole cosmos, replay a life year by year, add your own memories and photos by talking to Claude, change the mood, and save a still image or short looping video. Dark, cinematic, nebula-filled look.">
+<meta name="claude:search" content="Personal Universe, also called a memory constellation: an interactive 3D star map of a life. Each memory is a glowing star around the present moment, grouped into constellations by the people, places and feelings they share. Zoom from the current second out to the whole cosmos, replay a life year by year, add your own memories and photos by talking to Claude, change the mood, and save a still image or short looping video. A guide you name yourself keeps you company, soft ambient sound can be switched on, and a single star can be sent to a friend. Dark, cinematic, nebula-filled look.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bellefair&family=Hanken+Grotesk:wght@400;500;600&display=swap">
@@ -15,7 +15,7 @@
 <div id="labels" aria-hidden="true"></div>
 
 <header id="top">
-  <div id="brand"><strong id="uname">Personal Universe</strong><span id="status">An example life</span><div id="corner"><button id="bClear" class="link" hidden>Clear the examples</button><a id="source" target="_blank" rel="noopener" hidden title="Open on GitHub. Ideas and improvements are welcome." aria-label="Source and Contribute, opens GitHub in a new tab"><svg viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="8.5" r="2.2"/><path d="M7 7.7v8.6M17 10.7c0 3.4-4 3.6-8.4 4.6"/></svg>Source &amp; Contribute</a></div></div>
+  <div id="brand"><strong id="uname">Personal Universe</strong><span id="status">An example life</span><div id="corner"><button id="bClear" class="link" hidden>Clear the examples</button><a id="source" target="_blank" rel="noopener" hidden title="Open on GitHub. Ideas and improvements are welcome." aria-label="Source and Contribute, opens GitHub in a new tab"><svg viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="8.5" r="2.2"/><path d="M7 7.7v8.6M17 10.7c0 3.4-4 3.6-8.4 4.6"/></svg>Source &amp; Contribute</a><button id="bSound" aria-expanded="false" aria-controls="tones" aria-label="Ambient sound, off"><svg viewBox="0 0 24 24"><path d="M4 12c1.6-5 3.2-5 4.8 0s3.2 5 4.8 0 3.2-5 4.8 0c.5 1.600 1 2.700 1.600 3.300"/></svg><span id="soundText">Sound</span></button><button id="bQuiet" hidden>Stop voice</button></div><div id="tones" hidden></div></div>
   <nav aria-label="Universe">
     <button id="bList" class="tool"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span>Memories</span></button>
     <button id="bRemix" class="tool"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h2M12 17h8"/><circle cx="16" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg><span>Remix</span></button>
@@ -24,11 +24,7 @@
   </nav>
 </header>
 
-<section id="intro">
-  <h1>Every memory is a star</h1>
-  <p>Now burns at the center. The farther out a star sits, the longer ago it happened, the way old light reaches us from far away.</p>
-  <div class="row"><button id="iTour" class="btn main">Show me around</button><button id="iFree" class="btn">Explore on my own</button></div>
-  <small>You are looking at eight example memories. Clear them whenever you like.</small>
+<section id="intro" aria-live="polite">
 </section>
 
 <section id="tour" hidden aria-live="polite">
@@ -38,8 +34,8 @@
 
 <section id="empty" hidden>
   <h1>Your sky is dark and ready</h1>
-  <p>Tell Claude about one moment, big or small, and it becomes your first star.</p>
-  <div class="row"><button id="eAdd" class="btn main">Tell Claude a memory</button><button id="eForm" class="btn">Enter it manually</button></div>
+  <p>Talk about one moment, big or small, and it becomes your first star.</p>
+  <div class="row"><button id="eAdd" class="btn main">Share a memory</button><button id="eForm" class="btn">Enter it manually</button></div>
   <button id="eBack" class="link">Bring back the examples</button>
 </section>
 
@@ -62,6 +58,7 @@
 <script src="three.min.js"></script>
 <script src="data.js"></script>
 <script src="shaders.js"></script>
+<script src="sound.js"></script>
 <script src="universe.js"></script>
 <script src="app.js"></script>
 </body>
