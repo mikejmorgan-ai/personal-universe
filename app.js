@@ -10,14 +10,14 @@
   const $ = id => document.getElementById(id), KEY = 'personal-universe-1', DRAFT = KEY + '-draft';
   const h = (tag, p = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (k === 'style') e.style.cssText = v; else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
   const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
-  const DEF = { name: '', me: '', mood: 'ember', hue: 'life', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, folk: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false }, tone0: 528, offered: 0, bridgeNo: 0, marked: false, order: [], flyOrder: true, u: 0 };
+  const DEF = { name: '', me: '', mood: 'ember', hue: 'life', tone: 'warm', group: 'auto', density: 1, glow: 1, nebula: 1, seed: 7, names: true, folk: true, rings: true, motion: true, noEx: false, seen: false, astro: { state: '', on: false, view: 'soft', sun: '', moon: '', rising: '' }, guide: { name: '', skip: false, voice: false, open: false }, tone0: 528, offered: 0, bridgeNo: 0, marked: false, order: [], flyOrder: true, u: 0 };
 
   // ---- saving: this browser first, then the viewer's own private store when there is one
   let own = {}, set = { ...DEF }, uid = null, col = null, sdoc = null, where = 'browser', fresher = true; // fresher: this browser had nothing saved when the page opened
   const num = (v, a, b, d) => Number.isFinite(+v) ? clamp(+v, a, b) : d;
   const first = x => typeof x === 'string' ? x.trim().replace(/\s+/g, ' ').slice(0, 24) : ''; // a first name, or a short label
   const cleanAstro = a => { a = a && typeof a === 'object' ? a : {}; const g = x => Object.hasOwn(SIGNS, String(x)) ? x : ''; const state = ['asked', 'yes', 'no'].includes(a.state) ? a.state : ''; return { state, on: state === 'yes', view: a.view === 'full' ? 'full' : 'soft', sun: g(a.sun), moon: g(a.moon), rising: g(a.rising) }; };
-  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), me: first(s.me), mood: MOODS[s.mood] ? s.mood : 'ember', hue: s.hue === 'mood' || !s.hue && MOODS[s.mood] && s.mood !== 'ember' ? 'mood' : 'life', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), marked: !!s.marked, order: (Array.isArray(s.order) ? s.order : []).filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 1000), flyOrder: s.flyOrder !== false, folk: s.folk !== false, density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
+  const cleanSet = s => ({ ...DEF, ...s, name: String(s.name || '').slice(0, 60), me: first(s.me), mood: MOODS[s.mood] ? s.mood : 'ember', hue: s.hue === 'mood' || !s.hue && MOODS[s.mood] && s.mood !== 'ember' ? 'mood' : 'life', tone: TONES[s.tone] ? s.tone : 'warm', group: GROUPS[s.group] && (s.group !== 'sign' || s.astro?.state === 'yes') ? s.group : 'auto', astro: cleanAstro(s.astro), guide: { name: String(s.guide?.name || '').trim().slice(0, 24), skip: !!s.guide?.skip, voice: !!s.guide?.voice, open: !!s.guide?.open }, tone0: Sound.TONES[s.tone0] ? +s.tone0 : 528, offered: num(s.offered, 0, 99, 0), bridgeNo: num(s.bridgeNo, 0, 99, 0), marked: !!s.marked, order: (Array.isArray(s.order) ? s.order : []).filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 1000), flyOrder: s.flyOrder !== false, folk: s.folk !== false, density: num(s.density, .3, 2, 1), glow: num(s.glow, .3, 1.8, 1), nebula: num(s.nebula, 0, 1.4, 1), seed: num(s.seed, 1, 1e9, 7), u: num(s.u, 0, 1e15, 0) });
   const clean = m => { // whatever comes in from a file, a store or Claude leaves here in a known shape
     if (!m || typeof m !== 'object') return null; if (m.del) return { id: String(m.id), del: 1, u: +m.u || 0 };
     const now = new Date().getFullYear(), y = Math.round(+m.y); if (!(y >= 1880 && y <= now) || !String(m.t || '').trim()) return null;
@@ -225,6 +225,27 @@
   const blank = () => ({ t: '', y: '', m: 0, d: '', approx: false, s: '', feel: 'joy', who: '', where: '', photo: '' });
   const saveDraft = () => { if (!draft.id) try { sessionStorage.setItem(DRAFT, JSON.stringify(draft)); } catch {} };
   const fill = m => ({ ...m, who: m.who.join(', '), d: m.d || '', s0: m.s });
+  // the day someone was born, offered as a first star and never asked for again once it is there
+  const unborn = () => !real().some(m => m.tags.includes('Origins') || /\bi was born\b/i.test(m.t));
+  const bornLink = () => unborn() && h('button', { class: 'chip', type: 'button', id: 'cBorn', text: 'Start with the day you were born', onclick: birth });
+  function birth() {
+    hush(); const now = new Date(), err = h('p', { class: 'err', role: 'alert', hidden: true }), txt = (id, label, max) => h('input', { type: 'text', inputmode: 'numeric', id, maxlength: max, placeholder: label, 'aria-label': label, autocomplete: 'off' });
+    const y = txt('bYear', 'Year', 4), d = txt('bDay', 'Day', 2), mo = h('select', { id: 'bMonth', 'aria-label': 'Month' }, h('option', { value: '0', text: 'Any month' }), MONTHS.map((n, i) => h('option', { value: String(i + 1), text: n }))), place = h('input', { type: 'text', id: 'bWhere', placeholder: 'A city or a town', autocomplete: 'off' });
+    const save = e => {
+      e.preventDefault(); const yr = +y.value.trim(), mm = +mo.value, dd = +d.value.trim() || 0, fail = (t, el) => { err.textContent = t; err.hidden = false; el.focus(); };
+      if (!(Number.isInteger(yr) && yr >= 1880 && yr <= now.getFullYear())) return fail(`Enter a year from 1880 to ${now.getFullYear()}.`, y);
+      if (dd && !mm) return fail('Choose the month too, or leave the day empty.', mo);
+      if (dd && new Date(yr, mm - 1, dd).getDate() !== dd) return fail('That month does not have that day.', d);
+      if (mm && new Date(yr, mm - 1, dd || 1) > now) return fail('That date is still ahead of you.', mo);
+      const c = clean({ ...blank(), id: newId(), t: 'I was born', y: yr, m: mm, d: dd, feel: 'wonder', who: [], tags: ['Origins'], where: place.value.trim() });
+      if ($('fClear')?.checked) { set.noEx = true; putSet(); }
+      put(c); if (U.ok) U.time = null; refresh(); fresh = c.id; card(c.id); toast('Your first light. Every other star sits closer to now.');
+    };
+    panel('add', 'The day you were born', [h('p', { class: 'soft', text: 'It becomes the oldest star in your sky, and your life grows inward from it. A year is enough.' }),
+      h('form', { style: 'display:grid;gap:16px', onsubmit: save, novalidate: true }, h('fieldset', {}, h('legend', { text: 'When were you born?' }), h('div', { class: 'three' }, y, mo, d)), h('label', {}, 'Where, if you like', place),
+        !set.noEx && h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fClear', checked: true }), 'Clear the example stars'), err, h('button', { class: 'btn main', type: 'submit', text: 'Place my first star' })),
+      h('button', { class: 'link', type: 'button', text: 'Skip this', onclick: () => add() }), h('p', { class: 'fine', text: keptWhere() })]); if (matchMedia('(pointer:fine)').matches) y.focus({ preventScroll: true });
+  }
   function form(m, star, stay) { // m edits a star already in the sky; star is a suggestion from the conversation
     hush(); $('intro').hidden || leaveIntro(true); if (U.ok && !m && U.focused && !stay) U.overview();
     if (m) draft = fill(m); else if (star) { draft = { ...fill(star), id: '', star: star.id, photo: star.photo || '' }; saveDraft(); } else { try { draft = { ...blank(), ...JSON.parse(sessionStorage.getItem(DRAFT)) }; } catch { draft = blank(); } }
@@ -254,6 +275,7 @@
     panel('add', m ? 'Edit memory' : star ? 'Adjust this star' : 'Enter a memory', [
       !m && sample === null && h('p', { class: 'soft', text: 'Claude is not available in this view, so add this one by hand. ' + keptWhere() }),
       !m && sample !== null && h('button', { class: 'link', type: 'button', text: `Talk to ${G()} instead`, onclick: () => add() }),
+      !m && !star && bornLink(),
       !m && !star && h('div', { class: 'ask' }, q, h('button', { class: 'link', type: 'button', text: 'Ask me something else', onclick: () => { qi = (qi + 1) % QUESTIONS.length; nextQ(); } })),
       h('form', { style: 'display:grid;gap:16px', onsubmit: save, novalidate: true },
         field('Title', title), h('fieldset', {}, h('legend', { text: 'When did it happen?' }), h('div', { class: 'three' }, year, mon, day), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'fApprox', checked: !!draft.approx, onchange: e => { draft.approx = e.target.checked; saveDraft(); } }), 'I’m not sure of the date')),
@@ -270,21 +292,13 @@
   const HOSTED = self === top && /^https?:$/.test(location.protocol), LINK = SITE_URL || (HOSTED ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://claude.ai/artifact/V4sE3iGU57DLf1CDAEGBPg');
   const G = () => set.guide.name || 'Claude', known = () => set.seen;
   let tts = null, talking = false, naming = false, hail = '';
-  const plainVoice = () => tts === null && window.speechSynthesis && window.SpeechSynthesisUtterance;
-  const canSpeak = () => !!(tts || plainVoice());
+  const canSpeak = () => !!tts; // Claude's own voice or none: the voices built into browsers sound like machines
   function talkingNow(on) { talking = on; $('bQuiet').hidden = !on; Sound.duck(on); }
-  function speak(text) { // only after the person has asked to hear their guide
-    if (!set.guide.voice || live) return; // a live chat speaks for itself, in aloud()
-    if (tts) return tts.speak(text, { voice: 'airy', rate: .95 }).catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { tts = false; set.guide = { ...set.guide, voice: false }; putSet(); voiceUi(); } });
-    if (plainVoice()) { const s = mouth = utter(text); s.onstart = () => talkingNow(true); s.onend = s.onerror = () => { if (mouth === s) talkingNow(false); }; speechSynthesis.cancel(); speechSynthesis.speak(s); }
+  function speak(text) { // only after the person has asked to hear their guide. No voice is named, so it is the one they chose in Claude
+    if (tts && set.guide.voice && !live) tts.speak(text).catch(e => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { tts = false; set.guide = { ...set.guide, voice: false }; putSet(); voiceUi(); } }); // a live chat speaks for itself, in aloud()
   }
-  let mouth = null, spoken = null; // mouth holds the browser's line so it is not collected mid-sentence; spoken runs once when a live line ends, however it ends
-  function utter(text) { // the best voice on this device; voices that would send the words elsewhere are passed over
-    const s = new SpeechSynthesisUtterance(text), tongue = (navigator.language || 'en').slice(0, 2), rank = v => /premium/i.test(v.name) ? 4 : /enhanced|natural|neural/i.test(v.name) ? 3 : /\b(ava|zoe|samantha|allison|aria|jenny)\b/i.test(v.name) ? 2 : v.default ? 1 : 0;
-    const best = speechSynthesis.getVoices().filter(v => v.localService && v.lang.startsWith(tongue) && rank(v)).sort((a, b) => rank(b) - rank(a))[0]; if (best) { s.voice = best; s.lang = best.lang; } s.rate = .95; return s;
-  }
-  window.speechSynthesis?.getVoices(); // asks early, since the list arrives late
-  function quiet() { const f = spoken; spoken = mouth = null; tts && tts.stop().catch(() => {}); if (window.speechSynthesis) speechSynthesis.cancel(); talkingNow(false); f?.(); }
+  let spoken = null; // runs once when a live line ends, however it ends
+  function quiet() { const f = spoken; spoken = null; tts && tts.stop().catch(() => {}); talkingNow(false); f?.(); }
   function voiceUi() { if ($('meet')) meet(then, true); if (!$('tones').hidden) tones(); }
   function setVoice(on, line) { set.guide = { ...set.guide, voice: on }; putSet(); if (on) speak(line); else quiet(); }
   $('bQuiet').onclick = quiet;
@@ -329,7 +343,8 @@
   function tones() {
     const row = (v, a, b) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'tone', value: String(v), checked: Sound.hz === v, onchange: () => { if (!Sound.set(v)) toast('This browser cannot play the ambient sound.'); if (v) { set.tone0 = v; putSet(); } toneUi(); } }), h('b', { text: a }), h('span', { text: b }));
     $('tones').replaceChildren(h('fieldset', {}, h('legend', { text: 'Ambient sound' }), row(528, '528 Hz', 'Warm, uplifting'), row(432, '432 Hz', 'Grounded, spacious'), row(639, '639 Hz', 'Connection, people'), row(0, 'Off', '')),
-      ...(canSpeak() ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'cVoice', checked: set.guide.voice, onchange: e => setVoice(e.target.checked, `I’m ${G()}. I’ll read to you from here.`) }), `Hear ${G()} speak`)] : []));
+      ...(canSpeak() ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'cVoice', checked: set.guide.voice, onchange: e => setVoice(e.target.checked, `I’m ${G()}. I’ll read to you from here.`) }), `Hear ${G()} speak`)] : []),
+      ...(canSpeak() && ear ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'cOpen', checked: set.guide.open, onchange: e => { set.guide = { ...set.guide, open: e.target.checked }; putSet(); drawChat?.(); } }), 'Hands-free chat, with written replies')] : []));
   }
   function toneUi() { $('bSound').dataset.tip = Sound.hz ? `Sound, ${Sound.hz} Hz` : 'Sound'; $('bSound').classList.toggle('on', !!Sound.hz); $('bSound').setAttribute('aria-label', Sound.hz ? `Ambient sound, ${Sound.hz} hertz` : 'Ambient sound, off'); if (U.ok) U.pulse = !!Sound.hz; }
   $('bLabels').onclick = () => { set.names = !set.names; putSet(); labelsUi(); if (open === 'remix') remix(true); };
@@ -506,26 +521,31 @@
   function talkUi() { const b = $('dTalk'), n = `Talk to ${G()}`; b.hidden = sample === null; b.dataset.tip = n; b.setAttribute('aria-label', n); $('talkIcon').setAttribute('d', ear ? MIC : 'M4 5h16v11.5h-9L6.5 20v-3.5H4z'); }
   const MIC = 'M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3';
 
-  // A live chat, where Claude offers dictation. One press opens the microphone, and it runs until someone ends it: listen, wait for a pause, think, speak, listen.
-  // Claude only opens a microphone from a press, so it cannot be closed for each reply and opened again. It stays open, and whatever it hears while the guide speaks is thrown away.
-  const PAUSE = 1800, TRAIL = 3000, HOLD = 500, TAIL = 1200, IDLE = 180000;
+  // A live chat, where Claude offers dictation. One press opens the microphone, and a pause sends what was said.
+  // Claude keeps its voice silent while the microphone is open, and only opens a microphone from a press. So a spoken reply closes it (`shut`) and Reply opens it again.
+  // With written replies, by choice or where there is no voice, the microphone stays open and the chat runs hands-free.
+  const PAUSE = 1800, TRAIL = 3000, HOLD = 500, IDLE = 180000;
   const DANGLES = /(,|\b(and|but|or|so|because|with|the|a|an|to|of|my|then|when|while|if|um|uh|like|was|that|i))$/i; // said in the middle of a thought
   let ear = null, live = null, deaf = false, boxEl = null, micEl = null, guess = null;
   const words = t => t.trim().split(/\s+/).filter(Boolean), bare = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   function liveUi() {
     const s = live?.state, el = $('live'); el.hidden = !live; document.body.classList.toggle('live', !!live); el.dataset.state = s || '';
-    const t = !live ? '' : s === 'starting' ? 'Opening the microphone…' : s === 'listening' ? 'Listening…' : s === 'speaking' && live.loud ? `${G()} is speaking…` : 'Thinking…'; if ($('lvText').textContent !== t) $('lvText').textContent = t;
-    if (micEl) { micEl.classList.toggle('on', !!live); micEl.setAttribute('aria-pressed', String(!!live)); micEl.setAttribute('aria-label', live ? 'End chat' : `Talk out loud with ${G()}`); micEl.hidden = !ear; }
+    const t = !live ? '' : s === 'starting' ? 'Opening the microphone…' : s === 'listening' ? 'Listening…' : s === 'speaking' && live.loud ? `${G()} is speaking…` : s === 'ready' ? 'Your turn' : 'Thinking…'; $('lvReply').hidden = !live?.shut || s === 'thinking'; if ($('lvText').textContent !== t) $('lvText').textContent = t;
+    if (micEl) { const on = !!live && !live.shut; micEl.classList.toggle('on', on); micEl.setAttribute('aria-pressed', String(on)); micEl.setAttribute('aria-label', live?.shut ? 'Reply out loud' : live ? 'End chat' : `Talk out loud with ${G()}`); micEl.hidden = !ear; }
     $('dTalk').classList.toggle('on', !!live); P.classList.toggle('live', !!live && open === 'add'); if (guess && s !== 'listening') guess.textContent = '';
   }
-  function mode(s) { live.state = s; if (s === 'listening') rest(); else clearTimeout(live.idle); liveUi(); }
+  function mode(s) { live.state = s; if (s === 'listening' || s === 'ready') rest(); else clearTimeout(live.idle); liveUi(); if (s === 'ready' && document.activeElement === document.body) $('lvReply').focus({ preventScroll: true }); } // so Space answers
   function rest() { clearTimeout(live.idle); live.idle = setTimeout(() => endLive(`${G()} stopped listening after a few quiet minutes. Press the microphone to pick it up again.`), IDLE); }
+  function answer() { // also straight from a press: the guide stops, and it is their turn
+    const l = live; if (!l?.shut || !ear) return; spoken = null; quiet(); wait?.abort(); Object.assign(l, { shut: false, partial: '', raw: 0, skip: 0 }); mode('starting'); listen(l);
+  }
+  function listen(l) { ear.start().then(() => { if (live === l && l.state === 'starting') mode('listening'); }).catch(e => { if (live === l && !l.shut) lost(e?.code); }); }
   function begin() { // straight from a press
-    if (!ear || live) return; quiet(); const l = live = { state: 'starting', partial: '', raw: 0, skip: 0, over: false, tail: 0, reply: '', mute: 0 }; deaf = false; liveUi(); drawChat?.();
-    ear.start().then(() => { if (live === l && l.state === 'starting') mode('listening'); }).catch(e => { if (live === l) lost(e?.code); });
+    if (!ear || live) return; quiet(); const l = live = { state: 'starting', partial: '', raw: 0, skip: 0, reply: '', shut: false, mute: false }; deaf = false; liveUi(); drawChat?.();
+    listen(l);
   }
   function endLive(note) {
-    const l = live; if (!l) return; live = null; clearTimeout(l.timer); clearTimeout(l.idle); clearTimeout(l.again); deaf = l.state === 'speaking' || l.skip > 0; // the last words land in the box, unless they were the guide's or already sent
+    const l = live; if (!l) return; live = null; clearTimeout(l.timer); clearTimeout(l.idle); clearTimeout(l.again); deaf = l.skip > 0; // the last words land in the box, unless they were already sent
     quiet(); liveUi(); drawChat?.(); if (note) toast(note); ear?.stop().catch(() => {}).finally(() => { if (!live) deaf = false; });
   }
   function lost(why) { // the microphone closed, or never opened
@@ -538,20 +558,16 @@
     d.onFinal(({ text }) => heard(text, true)); d.onPartial(({ text }) => heard(text, false));
     d.onState(({ state, reason }) => {
       if (state === 'listening' && live?.state === 'starting') mode('listening');
-      else if (state === 'idle' && live && !(live.state === 'starting' && reason === 'stopped')) lost(reason);
+      else if (state === 'idle' && live && !live.shut && !(live.state === 'starting' && reason === 'stopped')) lost(reason);
       else if (state === 'idle' && (reason === 'not_granted' || reason === 'unavailable')) { ear = null; talkUi(); liveUi(); }
     });
   }
   const jot = t => { chat.box = (chat.box.trimEnd() + ' ' + t.trim()).trim(); if (boxEl) { boxEl.value = chat.box; boxEl.scrollTop = 1e6; } saveChat(); };
-  function unecho(list, reply) { // the end of the guide's own sentence can arrive just after it stops
-    const own = new Set(words(reply).map(bare)); let cut = 0, hit = 0; list.forEach((w, i) => { if (own.has(bare(w))) { hit++; if (i > 0 && hit / (i + 1) >= .75) cut = i + 1; } }); return list.slice(cut);
-  }
   function heard(text, final) {
     const l = live; if (!l) { if (final && !deaf && text.trim()) jot(text); return; }
     let list = words(text); if (list.length) l.raw = list.length; const from = l.skip; if (final) l.skip = l.raw = 0;
-    if (l.state === 'speaking') { l.over = !final && list.length > 0; return; }
+    if (l.shut) return; // the last words before the microphone closed for the guide
     if (from) { list = list.slice(from); if (list.length < 2) list = []; } // this much of the phrase has gone to the guide already
-    if (l.over || performance.now() < l.tail) { l.over = !final && list.length > 0; list = unecho(list, l.reply); }
     const t = /[\p{L}\p{N}]/u.test(list.join('')) ? list.join(' ') : ''; l.partial = final ? '' : t; if (guess) guess.textContent = l.partial; if (!t) return;
     if (final) jot(t); if (l.state === 'thinking') { clearTimeout(l.again); wait?.abort(); } // they had more to say, so the words come back and go again together
     if (l.state !== 'starting') mode('listening'); l.held = false; arm(l);
@@ -562,12 +578,17 @@
     if (l.partial) { l.skip = l.raw; const t = l.partial; l.partial = ''; jot(t); } if (chat.box.trim()) send();
   }
   function aloud(text, l, bye) {
-    l.reply = text; l.loud = false; mode('speaking'); let guard; const synth = tts !== false && window.speechSynthesis && window.SpeechSynthesisUtterance && l.mute < 2 && speechSynthesis;
-    const done = spoken = () => { if (spoken === done) spoken = null; clearTimeout(guard); talkingNow(false); if (live !== l || l.reply !== text || l.state !== 'speaking') return; if (bye) return endLive(); l.tail = performance.now() + TAIL; mode('listening'); };
+    l.reply = text; l.loud = false; mode('speaking'); let guard;
+    const done = spoken = () => { if (spoken === done) spoken = null; clearTimeout(guard); if (live !== l || l.reply !== text || l.state !== 'speaking') return; if (bye) return endLive(); if (l.shut) return mode('ready'); mode('listening'); };
     const end = () => { if (spoken === done) done(); };
-    if (!synth) { if (!l.told) { l.told = true; toast(`${G()} can’t speak here, so the replies are written below.`); } return end(); }
-    const s = mouth = utter(text); s.onstart = () => { if (spoken !== done) return; l.loud = true; l.mute = 0; clearTimeout(guard); guard = setTimeout(() => { synth.cancel(); end(); }, 8000 + text.length * 130); talkingNow(true); liveUi(); }; s.onend = s.onerror = end;
-    guard = setTimeout(() => { l.mute++; synth.cancel(); end(); }, 3500); synth.cancel(); synth.speak(s); // a queue left stuck by an earlier line would swallow this one
+    if (!tts || l.mute || set.guide.open) { if (!tts && !l.told) { l.told = true; toast(`${G()} can’t speak here, so the replies are written below.`); } return end(); }
+    const say = tries => { if (spoken !== done) return; tts.speak(text).then(end, e => {
+      if (e?.code === 'busy' && tries) return setTimeout(say, 400, tries - 1); // the microphone can take a moment to let go
+      if (e?.code === 'not_granted' || e?.code === 'unavailable') { tts = false; voiceUi(); } else if (e?.code !== 'stopped') l.mute = true;
+      if (spoken === done && e?.code !== 'stopped') { l.told = true; toast(`${G()} can’t speak right now, so the replies are written below.`); } end();
+    }); };
+    guard = setTimeout(() => { if (spoken === done) quiet(); }, 15000 + text.length * 130);
+    l.shut = true; l.partial = ''; clearTimeout(l.timer); liveUi(); ear.stop().catch(() => {}).then(() => say(3));
   }
   function hush() { drawChat = null; boxEl = micEl = guess = null; endLive(); }
 
@@ -635,7 +656,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     } catch (e) {
       const at = chat.msgs.findLastIndex(m => m.me); chat.msgs.splice(at, 1); chat.box = said + (chat.box ? ' ' + chat.box : ''); if (boxEl) boxEl.value = chat.box;
       if (e?.code !== 'cancelled') problem = e?.code === 'not_granted' ? 'off' : e?.code === 'rate_limited' ? G() + ' needs a short rest. Your words are still here, so try again in a minute.' : 'That didn’t get through. Your words are still here, so try again.';
-      if (l && live === l) { if (!problem) { if (l.state === 'thinking') mode('listening'); } else if (e?.code !== 'not_granted' && e?.code !== 'rate_limited' && !l.again) { problem = ''; l.again = setTimeout(() => { if (live === l && !wait && l.state === 'thinking') send(); }, 900); } else endLive(); }
+      if (l && live === l) { if (!problem) { if (l.state === 'thinking') mode(l.shut ? 'ready' : 'listening'); } else if (e?.code !== 'not_granted' && e?.code !== 'rate_limited' && !l.again) { problem = ''; l.again = setTimeout(() => { if (live === l && !wait && l.state === 'thinking') send(); }, 900); } else endLive(); }
     }
     if (wait === c) wait = null; saveChat(); drawChat?.();
   }
@@ -669,7 +690,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   function talk(ask) {
     const act = h('div', { class: 'act' }), log = h('div', { role: 'log', 'aria-live': 'polite', class: 'msgs' }, h('p', { class: 'says', text: hail + HELLO })), extra = h('div', { class: 'extra' }), scroll = h('div', { class: 'log' }, log, extra);
     const box = h('textarea', { id: 'tellBox', rows: 2, maxlength: 12000, placeholder: ask ? 'Tell me a memory, or ask me something…' : 'The summer I was nine, my brother and I…', 'aria-label': `Tell ${G()} about a memory`, oninput: e => { chat.box = e.target.value; saveChat(); if (live) clearTimeout(live.timer); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !wait) { e.preventDefault(); send(); } } }); box.value = chat.box;
-    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => live ? endLive() : begin() }, icon(MIC));
+    const go = h('button', { class: 'btn main round', type: 'button', id: 'say', onclick: send }), mic = h('button', { class: 'btn round', type: 'button', id: 'mic', 'aria-label': 'Speak', 'aria-pressed': 'false', hidden: !ear, onclick: () => live?.shut ? answer() : live ? endLive() : begin() }, icon(MIC));
     const pic = h('button', { class: 'btn round', type: 'button', 'aria-label': 'Attach a photo', onclick: () => photo('chat') }), hint = h('p', { class: 'guess', 'aria-hidden': 'true' });
     let shown = 0;
     const draw = () => {
@@ -679,7 +700,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
       extra.replaceChildren(...[
         wait && h('p', { class: 'says dots', role: 'status', 'aria-label': G() + ' is thinking' }, h('i'), h('i'), h('i')),
         problem && h('div', { class: 'err', role: 'alert' }, problem === 'off' ? 'Claude is not available here right now. Your words are safe. ' : problem, problem === 'off' && h('button', { class: 'link', text: 'Use them in the manual form', onclick: () => { const w = chat.box; chat.box = ''; problem = ''; saveChat(); form(null, { ...blank(), id: '', who: [], s: w }); } })),
-        start && h('div', { class: 'chips' }, [0, 1, 2].map(i => { const q = QUESTIONS[(qi + i) % QUESTIONS.length][0]; return h('button', { class: 'chip ask1', text: q, onclick: () => { chat.msgs.push({ me: false, text: q }); saveChat(); draw(); box.focus(); } }); })),
+        start && h('div', { class: 'chips' }, bornLink(), [0, 1, 2].map(i => { const q = QUESTIONS[(qi + i) % QUESTIONS.length][0]; return h('button', { class: 'chip ask1', text: q, onclick: () => { chat.msgs.push({ me: false, text: q }); saveChat(); draw(); box.focus(); } }); })),
         chat.photo && !chat.stars.length && h('div', { class: 'row' }, h('img', { class: 'thumb', src: chat.photo, alt: 'Attached photo' }), h('button', { class: 'link', text: 'Remove photo', onclick: () => { chat.photo = ''; saveChat(); draw(); } })),
         captured(), preview()].filter(Boolean));
       go.replaceChildren(icon(wait ? 'M8 8h8v8H8z' : 'M12 19V5M6 11l6-6 6 6')); go.setAttribute('aria-label', wait ? 'Stop' : 'Send'); pic.classList.toggle('on', !!chat.photo);
@@ -689,7 +710,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
     pic.append(icon('M4 7h4l1.5-2h5L16 7h4v12H4zM12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z'));
     const again = h('button', { class: 'link', type: 'button', text: 'Start fresh', onclick: () => { wait?.abort(); const old = chat; chat = { msgs: [], stars: [], photo: '', box: '', send: {}, got: [] }; box.value = ''; problem = ''; saveChat(); draw(); toast('Conversation cleared', 'Undo', () => { chat = old; saveChat(); if (open === 'add') talk(); }); } });
     const foot = h('div', { class: 'under' }, h('button', { class: 'link', type: 'button', text: 'Enter manually instead', onclick: () => form() }), again);
-    const privacy = () => keptWhere() + (set.guide.name ? ` ${set.guide.name} is Claude, an AI, and` : ' Claude') + ' reads what you say here to shape the star. ' + (live ? 'Stars join your sky as you talk, and you can remove any of them. The microphone stays on until you end the chat.' : ear ? 'Typed memories wait for you to confirm. When you talk out loud, stars are added as you go and you can remove any of them.' : 'Nothing is added until you confirm.');
+    const privacy = () => keptWhere() + (set.guide.name ? ` ${set.guide.name} is Claude, an AI, and` : ' Claude') + ' reads what you say here to shape the star. ' + (live ? 'Stars join your sky as you talk, and you can remove any of them. ' + (tts && !set.guide.open ? `The microphone closes while ${G()} speaks and opens when you press Reply.` : 'The microphone stays on until you end the chat.') : ear ? 'Typed memories wait for you to confirm. When you talk out loud, stars are added as you go and you can remove any of them.' : 'Nothing is added until you confirm.');
     const fine = h('p', { class: 'fine' });
     panel('add', ask ? `Talk to ${G()}` : `Tell ${G()} a memory`, [scroll, act, h('div', { class: 'say' }, hint, box, h('div', { class: 'tools' }, pic, mic, go)), foot, fine]);
     P.classList.add('talk'); drawChat = draw; boxEl = box; micEl = mic; guess = hint; liveUi(); draw(); if (matchMedia('(pointer:fine)').matches) box.focus({ preventScroll: true });
@@ -884,9 +905,9 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   for (const b of document.querySelectorAll('.tool')) b.setAttribute('aria-label', b.dataset.tip);
   // beside the readout: the same two doors, without leaving the view
   const near = fn => () => { if (step >= 0) endTour(); if (open === 'share') close(true); stopPlay(); fn(); };
-  $('lvEnd').onclick = () => endLive();
+  $('lvEnd').onclick = () => endLive(); $('lvReply').onclick = answer;
   $('dAdd').onclick = near(() => add(true));
-  $('dTalk').onclick = near(() => { if (live) return open === 'add' ? endLive() : talk(true); const go = () => { if (open !== 'add' || !$('mic')) { hush(); talk(true); } begin(); }; unmet() ? meet(go) : go(); });
+  $('dTalk').onclick = near(() => { if (live) { if (live.shut) answer(); else if (open === 'add') return endLive(); return open === 'add' || talk(true); } const go = () => { if (open !== 'add' || !$('mic')) { hush(); talk(true); } begin(); }; unmet() ? meet(go) : go(); });
   if (U.ok) {
     U.onpick = r => { if (spare) { spare = false; return; } if (!$('intro').hidden) { leaveIntro(true); if (!r) return U.overview(1.2); } if (step >= 0 && r) endTour(); if (!r) { if (['card', 'group', 'person'].includes(open)) close(); return; } stopPlay(); if (r.mate != null) { held2 = { i: r.mate, t: performance.now() + 5000 }; return; } r.id ? card(r.id) : r.person ? person(r.person) : group(r.g); };
     U.onblur = () => { if (['card', 'group', 'person'].includes(open)) close(true); };
@@ -910,7 +931,7 @@ ${JSON.stringify([{ claude: HELLO }, ...chat.msgs.slice(-24).map(m => ({ [m.me ?
   if (window.claude?.use) {
     connect();
     ready = window.claude.use('sample').catch(() => null).then(s => { sample = s; talkUi(); if (open === 'card' && U.focused?.id) card(U.focused.id, true); drawChat?.(); return s; });
-    tts = undefined; window.claude.use('tts').catch(() => null).then(t => { tts = t || null; tts?.onState(({ state }) => talkingNow(state !== 'idle')); voiceUi(); });
+    tts = undefined; window.claude.use('tts').catch(() => null).then(t => { tts = t || null; tts?.onState(({ state }) => { talkingNow(state !== 'idle'); if (state === 'speaking' && live?.state === 'speaking') { live.loud = true; liveUi(); } }); voiceUi(); });
     window.claude.use('dictation').then(listenWith).catch(() => {});
     window.claude.use('downloads').then(s => { saver = s; }).catch(() => {});
   }
