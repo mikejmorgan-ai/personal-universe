@@ -6,6 +6,8 @@ An interactive 3D star map of a life. Now burns at the center, and every memory 
 
 A first visit shows the galaxy, one line and two ways in: watch the flyby, or add a first memory. Neither is required, and "Look around first" skips both. The flyby stops on any press. The bottom edge is kept clear because Claude shows its own sign-in notice there. The guide asks what to be called the first time someone goes to talk with it.
 
+Someone starting their own sky is offered one optional first star: the day they were born. A year is enough, nothing is saved until they press the button, and it is not offered again once that star exists.
+
 ## Where a star sits
 
 Nothing about a star's place is only decoration:
@@ -38,9 +40,11 @@ Outside Claude there is no guide to talk to and nothing syncs. Memories are adde
 
 ## Talking out loud
 
-One press on the microphone starts a chat that runs by itself: it listens, sends after a pause of about two seconds, speaks the reply, and listens again until someone ends it, says goodbye, or stays quiet for three minutes. The status pill always shows what it is doing.
+One press on the microphone starts a chat: it listens, sends after a pause of about two seconds, and speaks the reply. Press Reply to answer, or to cut in. The chat ends when someone presses End chat, says goodbye, or stays quiet for three minutes. The status pill always shows what it is doing.
 
-Claude artifacts only open the microphone from a press, and block the Claude voice while it is open. So the microphone stays open for the whole chat, everything heard while the guide speaks is thrown away, and the reply uses a voice on the person's own device. The timings sit together above `heard` in `app.js`.
+The guide only ever speaks in Claude's own voice, the one the person chose in their Claude settings. The voices built into browsers sound like machines, so the page never uses them, and where Claude's voice is not offered the guide writes instead. That includes the hosted copy.
+
+Claude artifacts only open the microphone from a press, and block the Claude voice while it is open. That is why a spoken reply closes the microphone and Reply opens it again. "Hands-free chat, with written replies" in the Sound panel keeps the microphone open for the whole chat instead. The timings sit together above `heard` in `app.js`.
 
 ## Finding the way back
 
